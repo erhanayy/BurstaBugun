@@ -1,10 +1,11 @@
 "use server";
 
 import { db } from "../db";
-import { payments, mokaTokens, fundSelections, users } from "../db/schema";
-import { eq, and, inArray } from "drizzle-orm";
+import { payments, mokaTokens, fundSelections, users, funds } from "../db/schema";
+import { eq, and, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import crypto from "crypto";
+import { autoMatchPaymentsToPledge } from "./pledge-matcher";
 
 const isProdEnv = process.env.LIVE_ENV === 'true' || process.env.NODE_ENV === 'production';
 // Test ve Canlı ayrımı
@@ -183,13 +184,25 @@ export async function chargeSubscriptionPayments(paymentIds: string[]) {
             const data = await response.json();
 
             if (data.ResultCode === "Success" && data.Data && data.Data.IsSuccessful) {
+                const groupPaymentIds = group.payments.map(p => p.id);
+
                 // Payment successful - Update ALL payments in this group
                 await db.update(payments)
                     .set({ 
                         status: 'completed',
                         notes: `Aylık Otomatik Çekim Başarılı${group.isArdaErel ? '' : ' (Toplu Çekim)'}. İşlem No: ${data.Data.VirtualPosOrderId || data.Data.trxCode || ''}` 
                     })
-                    .where(inArray(payments.id, group.payments.map(p => p.id)));
+                    .where(inArray(payments.id, groupPaymentIds));
+
+                // Increment fund collectedAmount
+                if (group.fundId && group.amount > 0) {
+                    await db.update(funds)
+                        .set({ collectedAmount: sql`${funds.collectedAmount} + ${group.amount}` })
+                        .where(eq(funds.id, group.fundId));
+                }
+
+                // Auto-match completed subscription payments to Burs Taahhütleri (Pledge CRM)
+                await autoMatchPaymentsToPledge(groupPaymentIds);
                 
                 successCount++;
                 group.payments.forEach(p => results.push({ paymentId: p.id, success: true }));
@@ -204,6 +217,8 @@ export async function chargeSubscriptionPayments(paymentIds: string[]) {
         }
 
         revalidatePath("/dashboard/subscriptions");
+        revalidatePath("/dashboard/admin/pledges");
+        revalidatePath("/dashboard/admin/budget");
 
         return { 
             success: successCount > 0, 

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { payments, funds, fundContributors, mokaTokens } from '@/lib/db/schema';
 import { eq, inArray, sql, and, asc } from 'drizzle-orm';
+import { autoMatchPaymentsToPledge } from '@/lib/actions/pledge-matcher';
 
 export async function POST(request: Request) {
   try {
@@ -51,7 +52,7 @@ export async function POST(request: Request) {
         .where(inArray(payments.id, finalPaymentIds))
         .returning();
 
-      // IF COMPLETED, increment the fund's collectedAmount
+      // IF COMPLETED, increment the fund's collectedAmount & auto-match to Pledge CRM
       if (statusToSet === 'completed') {
          const totalPaid = updatedPayments.reduce((acc, p) => acc + (p.amount || 0), 0);
          if (totalPaid > 0) {
@@ -59,6 +60,7 @@ export async function POST(request: Request) {
               .set({ collectedAmount: sql`${funds.collectedAmount} + ${totalPaid}` })
               .where(eq(funds.id, fundId));
          }
+         await autoMatchPaymentsToPledge(updatedPayments.map((p) => p.id));
       }
     } else if (fundId && userId && paymentMethod === 'subscription') {
       // Taksitli abonelik işlemi, ancak paymentIds gelmedi (URL limitasyonundan dolayı).
@@ -82,12 +84,15 @@ export async function POST(request: Request) {
           .where(eq(payments.id, firstPendingPayment.id))
           .returning();
 
-        // IF COMPLETED, increment the fund's collectedAmount
+        // IF COMPLETED, increment the fund's collectedAmount & auto-match to Pledge CRM
         const totalPaid = updatedPayment[0]?.amount || 0;
         if (totalPaid > 0) {
           await db.update(funds)
             .set({ collectedAmount: sql`${funds.collectedAmount} + ${totalPaid}` })
             .where(eq(funds.id, fundId));
+        }
+        if (updatedPayment[0]?.id) {
+          await autoMatchPaymentsToPledge([updatedPayment[0].id]);
         }
       }
     }

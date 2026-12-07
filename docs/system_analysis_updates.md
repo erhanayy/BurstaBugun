@@ -278,5 +278,27 @@ Bu dosya yeni geliştirilen her özelliğin çalışma mantıklarını, akışla
   - iOS projesi (`ios/App/App.xcworkspace`) `FBİAD Vakfı`, `org.fbiadvakfi.burs` ve `https://burs.fbiadvakfi.org` ayarları ile senkronize edildi (`pod install` başarıyla çalıştırıldı).
   - Apple'ın güvenlik ve imzalama kısıtlamaları gereği WhatsApp üzerinden doğrudan `.ipa` indirilerek kurulamamaktadır; iki test yolu sunulmuştur: (1) Safari üzerinden "Ana Ekrana Ekle" (PWA), (2) MacBook'a kabloyla bağlayıp Xcode üzerinden doğrudan cihaza derleme (Run on Device).
 
+---
+
+### 20. Moka Abonelik ve Sanal POS Ödemelerinde Otomatik Taahhüt Eşleştirme (Auto Pledge Matching) (5 Aralık 2026)
+
+- **Gereksinim & Kök Neden:**
+  - `lib/actions/moka-actions.ts` (`chargeSubscriptionPayments`) ve `app/api/webhooks/payment-complete/route.ts` akışları, Moka üzerinden kredi kartı / aylık abonelik tahsilatı başarılı olduğunda `payments.status = 'completed'` güncellemesini yapmakta ancak `pledge_transactions` tablosuna eşleştirme kaydı eklememekteydi.
+  - Bu nedenle başarılı kredi kartı abonelik çekimleri (Emre Yeşilyurt, Arda Erel, Şadi Ergün, Ufuk Işık, Halit Yazçiçek, Adem Yaşar vb.) "Burs Taahhütleri" ekranındaki toplam gerçekleşen tutara otomatik yansımamakta ve "Eşleşmemiş Tahsilatlar" sekmesinde beklemekteydi. Ayrıca `moka-actions.ts` içinde `funds.collectedAmount` artırımı yapılmamaktaydı.
+
+- **Mimari Çözüm (`lib/actions/pledge-matcher.ts`):**
+  - Ortak ve idempotent `autoMatchPaymentsToPledge(paymentIds)` sunucu yardımcısı geliştirildi.
+  - Ödemenin bağlı olduğu fonun dönemi (`funds.period` → `parameters_tenant_seasons`) çözümlenerek, o dönemdeki `pledges` kayıtları arasında kullanıcıyla **e-posta**, **telefon son 10 hane** veya **Türkçe karakter normalize ad-soyad** üzerinden otomatik eşleştirme yapılır.
+  - `pledge_transactions` tablosunda mükerrer kayıt kontrolü (`payment_id`) yapılarak yeni eşleştirme satırı eklenir ve toplam gerçekleşen tutar hedefe ulaştıysa `pledges.status = 'fulfilled'` güncellenir.
+  - Test fonları ve `<= 10 TL` test çekimleri otomatik olarak kapsam dışı bırakılır; olası bir eşleştirme hatası Moka tahsilat akışını kesintiye uğratmaz.
+
+- **Entegrasyon Noktaları:**
+  - `lib/actions/moka-actions.ts`: Başarılı çekim sonrası `funds.collectedAmount` artırılır, `autoMatchPaymentsToPledge` tetiklenir ve `/dashboard/admin/pledges` + `/dashboard/admin/budget` yolları revalidate edilir.
+  - `app/api/webhooks/payment-complete/route.ts`: Web sanal POS ve ilk taksit ödemeleri tamamlandığında `autoMatchPaymentsToPledge` otomatik çalıştırılır.
+
+- **Veri Senkronizasyonu (5 Aralık 2026):**
+  - 2026-2027 dönemindeki 6 bursverene ait 24 adet eşleşmemiş Moka abonelik ödemesi (Emre Yeşilyurt `75.000 TL`, Arda Erel `75.000 TL`, Şadi Ergün `50.000 TL`, Ufuk Işık `25.000 TL`, Halit Yazçiçek `20.000 TL`, Adem Yaşar `15.000 TL`) ve ilgili 6 fonun `collected_amount` değerleri tek transaction içinde taahhütlerle eşitlendi.
+
+
 
 
