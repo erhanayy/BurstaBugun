@@ -892,4 +892,41 @@ export const budgetTransactionsRelations = relations(budgetTransactions, ({ one 
     }),
 }));
 
+// --- Subscription Charge Logs (Kredi Kartı Abonelik Başarısız Çekim Denemeleri) ---
+
+export const subscriptionChargeLogs = pgTable('subscription_charge_logs', {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id').references(() => tenants.id).notNull(),
+    paymentId: uuid('payment_id').references(() => payments.id, { onDelete: 'set null' }),
+    fundId: uuid('fund_id').references(() => funds.id, { onDelete: 'set null' }),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    amount: integer('amount').notNull(),
+    paymentDate: timestamp('payment_date'),
+    status: text('status', { enum: ['completed', 'failed'] }).default('failed').notNull(),
+    errorMessage: text('error_message'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (t) => ({
+    tenantIdx: index('subscription_charge_logs_tenant_idx').on(t.tenantId),
+    createdIdx: index('subscription_charge_logs_created_idx').on(t.createdAt),
+}));
+
+export const subscriptionChargeLogsRelations = relations(subscriptionChargeLogs, ({ one }) => ({
+    tenant: one(tenants, {
+        fields: [subscriptionChargeLogs.tenantId],
+        references: [tenants.id],
+    }),
+    payment: one(payments, {
+        fields: [subscriptionChargeLogs.paymentId],
+        references: [payments.id],
+    }),
+    fund: one(funds, {
+        fields: [subscriptionChargeLogs.fundId],
+        references: [funds.id],
+    }),
+    user: one(users, {
+        fields: [subscriptionChargeLogs.userId],
+        references: [users.id],
+    }),
+}));
+
 

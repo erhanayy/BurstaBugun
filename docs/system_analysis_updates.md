@@ -296,8 +296,29 @@ Bu dosya yeni geliştirilen her özelliğin çalışma mantıklarını, akışla
   - `lib/actions/moka-actions.ts`: Başarılı çekim sonrası `funds.collectedAmount` artırılır, `autoMatchPaymentsToPledge` tetiklenir ve `/dashboard/admin/pledges` + `/dashboard/admin/budget` yolları revalidate edilir.
   - `app/api/webhooks/payment-complete/route.ts`: Web sanal POS ve ilk taksit ödemeleri tamamlandığında `autoMatchPaymentsToPledge` otomatik çalıştırılır.
 
-- **Veri Senkronizasyonu (5 Aralık 2026):**
+- **Veri Senkronizasyonu (5–7 Aralık 2026):**
   - 2026-2027 dönemindeki 6 bursverene ait 24 adet eşleşmemiş Moka abonelik ödemesi (Emre Yeşilyurt `75.000 TL`, Arda Erel `75.000 TL`, Şadi Ergün `50.000 TL`, Ufuk Işık `25.000 TL`, Halit Yazçiçek `20.000 TL`, Adem Yaşar `15.000 TL`) ve ilgili 6 fonun `collected_amount` değerleri tek transaction içinde taahhütlerle eşitlendi.
+  - 7 Aralık 2026 tarihinde Halit Yazçiçek'in Aralık 2026 (`5.000 TL`) ve Ocak 2027 (`5.000 TL`) ödemeleri de taahhüdüne (`20.000 TL` → `30.000 TL`) işlendi.
+- **Dağıtım Durumu:**
+  - GitHub (`main` → `be61b3e`) push edildi ve Google Cloud Run (`bursta-fbiad`) servisine **`bursta-fbiad-00086-9g2`** revision'ı ile %100 trafik yönlendirilerek canlıya alındı (7 Aralık 2026).
+
+---
+
+### 21. Kredi Kartı Abonelikleri — Bursveren Arama, Sekmeli Yapı ve Geçmiş Çekimler Log Modülü (7 Aralık 2026)
+
+- **Gereksinim:**
+  - Yöneticinin `/dashboard/subscriptions` ekranında tek bir bursverenin tüm bekleyen ve geçmiş kredi kartı taksitlerini alt alta kontrol edebilmesi, başarılı ve başarısız çekimleri tek ekranda filtreleyip görsel olarak ayırt edebilmesi hedeflendi.
+- **Veritabanı ve Loglama Mimarisi:**
+  - `subscription_charge_logs` tablosu (`lib/db/schema.ts`) oluşturuldu.
+  - `lib/actions/moka-actions.ts` içerisinde Moka/banka reddi veya saklı kart bulunamaması durumunda, orijinal `payments` satırı tekrar denenebilmesi için `'pending'` kalmaya devam ederken başarısız çekim denemesi hata mesajıyla birlikte `subscription_charge_logs` tablosuna kaydedilir.
+- **Ekran ve Arayüz Geliştirmeleri (`app/dashboard/subscriptions/page.tsx`, `subscription-list.tsx`):**
+  - Sayfa `getCurrentTenant()` ile tenant izolasyonu ve admin yetki kontrolüne alındı (`force-dynamic`).
+  - **İki Sekmeli (Tab) Yapı:**
+    1. **`Kredi Kartı Çekim`:** Bekleyen abonelik taksitleri ve tekil/toplu çekim aksiyonları.
+    2. **`Geçmiş Çekimler`:** `payments` (`completed` / `failed`, `subscription` / `credit_card`) kayıtları ile `subscription_charge_logs` başarısız çekim denemelerinin birleşik görünümü.
+  - **Filtreler:** Her iki sekmede ortak çalışan Türkçe karakter uyumlu **Bursveren Adı Arama**, **Ay** ve **Yıl** (`Tüm Yıllar` varsayılan) filtreleri; `Geçmiş Çekimler` sekmesinde ek olarak **`Tüm Çekimler` / `Başarılı Çekim` / `Başarısız Çekim`** durum filtresi ve anlık özet toplamları.
+  - **Satır Renklendirmesi:** Başarılı çekimler yeşil satır + yeşil rozet (`bg-emerald-50/70`), başarısız çekimler kırmızı satır + kırmızı rozet + Moka/banka hata açıklaması (`bg-red-50/75`) ile gösterilir.
+
 
 
 

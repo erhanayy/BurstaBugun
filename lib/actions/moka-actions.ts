@@ -1,7 +1,7 @@
 "use server";
 
 import { db } from "../db";
-import { payments, mokaTokens, fundSelections, users, funds } from "../db/schema";
+import { payments, mokaTokens, fundSelections, users, funds, subscriptionChargeLogs } from "../db/schema";
 import { eq, and, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import crypto from "crypto";
@@ -141,7 +141,23 @@ export async function chargeSubscriptionPayments(paymentIds: string[]) {
             }
 
             if (!tokenCode) {
-                group.payments.forEach(p => results.push({ paymentId: p.id, success: false, error: "Moka üzerinde bu kullanıcıya ait saklı kart bulunamadı." }));
+                const tokenError = "Moka üzerinde bu kullanıcıya ait saklı kart bulunamadı.";
+                try {
+                    const firstP = group.payments[0];
+                    await db.insert(subscriptionChargeLogs).values({
+                        tenantId: firstP.tenantId,
+                        paymentId: firstP.id,
+                        fundId: group.fundId,
+                        userId: group.userId,
+                        amount: group.amount,
+                        paymentDate: firstP.paymentDate || new Date(),
+                        status: 'failed',
+                        errorMessage: tokenError,
+                    });
+                } catch (logErr) {
+                    console.error("Failed to write subscription_charge_logs (no token):", logErr);
+                }
+                group.payments.forEach(p => results.push({ paymentId: p.id, success: false, error: tokenError }));
                 continue;
             }
 
@@ -212,6 +228,23 @@ export async function chargeSubscriptionPayments(paymentIds: string[]) {
                 const bankError = data.Data?.ResultMessage || data.Data?.ResultDetail || (data.Data?.ResultCode && data.Data.ResultCode !== "Success" ? `Banka Red Kodu: ${data.Data.ResultCode}` : undefined);
                 const mokaError = data.ResultMessage || (data.ResultCode !== "Success" ? data.ResultCode : undefined);
                 const finalError = bankError || mokaError || "Moka/Banka işlemi reddetti.";
+
+                try {
+                    const firstP = group.payments[0];
+                    await db.insert(subscriptionChargeLogs).values({
+                        tenantId: firstP.tenantId,
+                        paymentId: firstP.id,
+                        fundId: group.fundId,
+                        userId: group.userId,
+                        amount: group.amount,
+                        paymentDate: firstP.paymentDate || new Date(),
+                        status: 'failed',
+                        errorMessage: finalError,
+                    });
+                } catch (logErr) {
+                    console.error("Failed to write subscription_charge_logs (bank reject):", logErr);
+                }
+
                 group.payments.forEach(p => results.push({ paymentId: p.id, success: false, error: finalError }));
             }
         }
