@@ -11,10 +11,13 @@ import {
     funds,
     pledges,
     pledgeTransactions,
-    users
+    users,
+    propertyFunds,
 } from "@/lib/db/schema";
 import { getCurrentTenant } from "@/lib/data/tenant";
-import { eq, and, desc, asc, sql, or } from "drizzle-orm";
+import { isPropertyFundsEnabled } from "@/lib/data/property-fund-feature";
+import { computeLedgerSummary } from "@/components/property-funds/status-meta";
+import { eq, and, desc, asc, sql, or, isNull, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 export interface BudgetOpeningBalanceInput {
@@ -119,6 +122,7 @@ export async function getBudgetDashboardData(periodId?: string) {
             and(
                 eq(payments.tenantId, tenantId),
                 eq(payments.status, 'completed'),
+                isNull(funds.propertyFundId),
                 or(
                     eq(funds.period, currentPeriodName),
                     eq(funds.period, currentPeriodId)
@@ -196,6 +200,7 @@ export async function getBudgetDashboardData(periodId?: string) {
         .where(
             and(
                 eq(studentPaymentLogs.tenantId, tenantId),
+                isNull(funds.propertyFundId),
                 or(
                     eq(funds.period, currentPeriodName),
                     eq(funds.period, currentPeriodId)
@@ -310,6 +315,99 @@ export async function getBudgetDashboardData(periodId?: string) {
             };
         });
 
+        // 11. Property Endowment Funds Cash Summary (Multi-Tenant Gated)
+        const propertyFundsEnabled = await isPropertyFundsEnabled(tenantId);
+        let propertyFundsCashSummary: {
+            id: string;
+            code: string;
+            title: string;
+            status: string;
+            bankAccountLabel: string | null;
+            iban: string | null;
+            approvedDonations: number;
+            acquisitionExpenses: number;
+            rentIncome: number;
+            operatingExpenses: number;
+            scholarshipPayouts: number;
+            transferNet: number;
+            netCashBalance: number;
+        }[] = [];
+
+        if (propertyFundsEnabled) {
+            const pfRows = await db.query.propertyFunds.findMany({
+                where: and(
+                    eq(propertyFunds.tenantId, tenantId),
+                    eq(propertyFunds.isActive, true)
+                ),
+                with: {
+                    bankAccount: true,
+                    payments: true,
+                    ledgerEntries: true,
+                    periodAllocations: true,
+                },
+                orderBy: [asc(propertyFunds.code)],
+            });
+
+            const bridgedFundIds: string[] = [];
+            for (const pf of pfRows) {
+                for (const pa of pf.periodAllocations || []) {
+                    bridgedFundIds.push(pa.fundId);
+                }
+            }
+
+            const bridgedPayoutByFundId = new Map<string, number>();
+            if (bridgedFundIds.length > 0) {
+                const bridgedLogs = await db.query.studentPaymentLogs.findMany({
+                    where: and(
+                        eq(studentPaymentLogs.tenantId, tenantId),
+                        inArray(studentPaymentLogs.fundId, bridgedFundIds)
+                    ),
+                    columns: { fundId: true, amount: true },
+                });
+                for (const log of bridgedLogs) {
+                    bridgedPayoutByFundId.set(
+                        log.fundId,
+                        (bridgedPayoutByFundId.get(log.fundId) || 0) + (log.amount || 0)
+                    );
+                }
+            }
+
+            propertyFundsCashSummary = pfRows.map((pf) => {
+                const approvedDonations = (pf.payments || [])
+                    .filter((p) => p.status === "approved")
+                    .reduce((acc, p) => acc + (p.amount || 0), 0);
+
+                const ledgerSummary = computeLedgerSummary(pf.ledgerEntries || [], approvedDonations);
+
+                const bridgedStudentPayouts = (pf.periodAllocations || []).reduce(
+                    (acc, pa) => acc + (bridgedPayoutByFundId.get(pa.fundId) || 0),
+                    0
+                );
+                const totalScholarshipPayouts =
+                    ledgerSummary.scholarshipPayouts + bridgedStudentPayouts;
+                const netCashBalance =
+                    ledgerSummary.overallCashBalance - bridgedStudentPayouts;
+
+                return {
+                    id: pf.id,
+                    code: pf.code,
+                    title: pf.title,
+                    status: pf.status,
+                    bankAccountLabel: pf.bankAccount
+                        ? `${pf.bankAccount.bankName} — ${pf.bankAccount.accountName}`
+                        : null,
+                    iban: pf.bankAccount?.iban || null,
+                    approvedDonations,
+                    acquisitionExpenses: ledgerSummary.acquisitionExpenses,
+                    rentIncome: ledgerSummary.rentIncome,
+                    operatingExpenses: ledgerSummary.operatingExpenses,
+                    scholarshipPayouts: totalScholarshipPayouts,
+                    transferNet: ledgerSummary.transferIn - ledgerSummary.transferOut,
+                    netCashBalance,
+                };
+            });
+        }
+
         return {
             success: true,
             hasSeasons: true,
@@ -348,6 +446,8 @@ export async function getBudgetDashboardData(periodId?: string) {
                 expenseBreakdown: operationalExpenseByCategory,
             },
             monthlyCashFlow,
+            propertyFundsEnabled,
+            propertyFundsCashSummary,
         };
     } catch (error: any) {
         console.error("getBudgetDashboardData error:", error);

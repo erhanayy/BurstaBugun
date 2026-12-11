@@ -6,12 +6,18 @@ import { eq, and } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 export async function getMissingContracts(userId: string) {
-    // Tüm aktif (güncel versiyon) sistem sözleşmeleri
+    // Tüm aktif (güncel versiyon) zorunlu portal sözleşmeleri
+    // NOT: PROPERTY_FUND_AGREEMENT (Ev Fonu Katılım Sözleşmesi) yalnızca fona katılım anında imzalanır;
+    // normal portal girişini (ContractEnforcer) kilitlemez.
     const activeContractsList = await db.query.contracts.findMany({
         where: eq(contracts.isActive, true)
     });
 
-    if (activeContractsList.length === 0) return []; // Check if system has no contracts
+    const portalMandatoryContracts = activeContractsList.filter(
+        c => c.type !== 'PROPERTY_FUND_AGREEMENT' && c.type !== 'WEB_KVKK' && c.type !== 'WEB_DONATION_AGREEMENT'
+    );
+
+    if (portalMandatoryContracts.length === 0) return [];
 
     const signedList = await db.query.userContracts.findMany({
         where: eq(userContracts.userId, userId)
@@ -20,7 +26,17 @@ export async function getMissingContracts(userId: string) {
     const signedContractIds = new Set(signedList.map(s => s.contractId));
 
     // Sign edilmemiş olanları döndür
-    return activeContractsList.filter(c => !signedContractIds.has(c.id));
+    return portalMandatoryContracts.filter(c => !signedContractIds.has(c.id));
+}
+
+export async function getActivePropertyFundContract() {
+    return await db.query.contracts.findFirst({
+        where: and(
+            eq(contracts.type, 'PROPERTY_FUND_AGREEMENT'),
+            eq(contracts.isActive, true)
+        ),
+        orderBy: (c, { desc }) => [desc(c.createdAt)],
+    });
 }
 
 export async function signContract(userId: string, contractId: string) {

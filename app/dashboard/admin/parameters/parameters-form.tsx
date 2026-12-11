@@ -20,6 +20,7 @@ import {
     initialExemptionText?: string;
     initialTenantIban?: string;
     initialTenantAccountName?: string;
+    initialEnablePropertyFunds?: string;
     initialCanSponsorSelect?: boolean;
 };
 
@@ -30,6 +31,7 @@ export function ParametersForm({
     initialExemptionText,
     initialTenantIban,
     initialTenantAccountName,
+    initialEnablePropertyFunds,
     initialCanSponsorSelect,
 }: ParametersFormProps) {
     const [maxLimit, setMaxLimit] = useState(initialMaxLimit);
@@ -38,6 +40,7 @@ export function ParametersForm({
     const [exemptionText, setExemptionText] = useState(initialExemptionText || "");
     const [tenantIban, setTenantIban] = useState(initialTenantIban || "");
     const [tenantAccountName, setTenantAccountName] = useState(initialTenantAccountName || "");
+    const [enablePropertyFunds, setEnablePropertyFunds] = useState(initialEnablePropertyFunds === "true");
     const [canSponsorSelect, setCanSponsorSelect] = useState(initialCanSponsorSelect || false);
 
     const [isLoading, setIsLoading] = useState(false);
@@ -56,6 +59,7 @@ export function ParametersForm({
             await setSystemParameter("EXEMPTION_QUESTION_TEXT", exemptionText, "Muafiyet Soru Metni (Örn: FBİAD Vakfı Eski Bursiyeriyim)");
             await setSystemParameter("TENANT_IBAN", tenantIban, "Kurum IBAN Numarası (Havale/EFT bağışları için)");
             await setSystemParameter("TENANT_ACCOUNT_NAME", tenantAccountName, "Kurum Banka Hesap Adı (Havale/EFT bağışları için)");
+            await setSystemParameter("ENABLE_PROPERTY_FUNDS", enablePropertyFunds ? "true" : "false", "Sürdürülebilir Ev Alım & Kira Burs Fonları Modülü Aktif (True/False)");
             
             await setTenantSponsorSelection(canSponsorSelect);
 
@@ -135,6 +139,24 @@ export function ParametersForm({
                         </label>
                         <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
                             Açık olduğunda, normal bursveren (sponsor) yetkisindeki kullanıcılar Fon Yönetimi ekranından havuza girerek kendi fonlarına doğrudan öğrenci seçimi yapabilirler. Kapalı olduğunda sadece Adminler atama yapabilir.
+                        </p>
+                    </div>
+
+                    <div className="space-y-2 pt-4 border-t border-gray-100 dark:border-zinc-800">
+                        <label className="text-sm font-semibold text-gray-900 dark:text-white flex items-center gap-2">
+                            Sürdürülebilir Ev Fonları Modülü Aktif (Multi-Tenant)
+                            <div className="relative inline-flex items-center cursor-pointer ml-auto">
+                                <input 
+                                    type="checkbox" 
+                                    className="sr-only peer" 
+                                    checked={enablePropertyFunds}
+                                    onChange={(e) => setEnablePropertyFunds(e.target.checked)}
+                                />
+                                <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 dark:peer-focus:ring-blue-800 rounded-full peer dark:bg-zinc-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-emerald-600"></div>
+                            </div>
+                        </label>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
+                            Açık olduğunda bu vakıf için &quot;Ev Fonları&quot; (Ev Alım ve Kira Gelirli Sürdürülebilir Burs Programı) menüsü, lot katılımı, sözleşme ve ilgili ekranlar aktif edilir. Kapalı olduğunda diğer vakıflar bu modülü görmez.
                         </p>
                     </div>
                 </div>

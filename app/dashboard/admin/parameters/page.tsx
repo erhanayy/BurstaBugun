@@ -48,6 +48,9 @@ export default async function ParametersPage() {
     if (!paramMap.has("TENANT_ACCOUNT_NAME")) {
         paramMap.set("TENANT_ACCOUNT_NAME", "");
     }
+    if (!paramMap.has("ENABLE_PROPERTY_FUNDS")) {
+        paramMap.set("ENABLE_PROPERTY_FUNDS", "false");
+    }
 
     const seasons = await db.query.parametersTenantSeasons.findMany({
         where: eq(parametersTenantSeasons.tenantId, tenantData.tenantId),
@@ -80,6 +83,7 @@ export default async function ParametersPage() {
                     initialExemptionText={paramMap.get("EXEMPTION_QUESTION_TEXT")}
                     initialTenantIban={paramMap.get("TENANT_IBAN")}
                     initialTenantAccountName={paramMap.get("TENANT_ACCOUNT_NAME")}
+                    initialEnablePropertyFunds={paramMap.get("ENABLE_PROPERTY_FUNDS")}
                     initialCanSponsorSelect={tenantData.canSponsorSelectFromPool}
                 />
             </div>

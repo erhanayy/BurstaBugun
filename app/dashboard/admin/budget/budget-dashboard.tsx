@@ -5,7 +5,7 @@ import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { 
     PieChart, Landmark, Plus, Coins, ArrowUpRight, ArrowDownRight, 
     Wallet, FileSpreadsheet, RefreshCw, Calendar, CheckCircle2, 
-    TrendingUp, TrendingDown, Layers, HelpCircle, ArrowRight
+    TrendingUp, TrendingDown, Layers, HelpCircle, ArrowRight, Building2, ExternalLink
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -37,7 +37,9 @@ export function BudgetDashboard({ initialData }: BudgetDashboardProps) {
         openingBalances = [],
         transactions = [],
         kpis = {},
-        monthlyCashFlow = []
+        monthlyCashFlow = [],
+        propertyFundsEnabled = false,
+        propertyFundsCashSummary = []
     } = initialData || {};
 
     // Dialog states
@@ -154,6 +156,27 @@ export function BudgetDashboard({ initialData }: BudgetDashboardProps) {
             ]);
             const wsOpening = XLSX.utils.aoa_to_sheet([...openingHeaders, ...openingRows]);
             XLSX.utils.book_append_sheet(wb, wsOpening, "Açılış Bakiyeleri");
+
+            // 5. Ev Fonları Kasası (Modül aktifse)
+            if (propertyFundsEnabled && propertyFundsCashSummary.length > 0) {
+                const pfHeaders = [
+                    ["FON KODU", "EV FONU ADI", "BANKA / IBAN", "ONAYLI BAĞIŞ", "ALIM GİDERLERİ", "KİRA GELİRİ", "İŞLETME/VERGİ", "BURS ÖDEMELERİ", "TRANSFER NETİ", "NET KASA BAKİYESİ"]
+                ];
+                const pfRows = propertyFundsCashSummary.map((pf: any) => [
+                    pf.code,
+                    pf.title,
+                    pf.iban || pf.bankAccountLabel || "",
+                    pf.approvedDonations,
+                    pf.acquisitionExpenses,
+                    pf.rentIncome,
+                    pf.operatingExpenses,
+                    pf.scholarshipPayouts,
+                    pf.transferNet,
+                    pf.netCashBalance
+                ]);
+                const wsPf = XLSX.utils.aoa_to_sheet([...pfHeaders, ...pfRows]);
+                XLSX.utils.book_append_sheet(wb, wsPf, "Ev Fonları Kasası");
+            }
 
             XLSX.writeFile(wb, `Butce_ve_Kasa_Raporu_${activeSeason?.period || 'Donem'}.xlsx`);
             toast.success("Excel bütçe raporu başarıyla indirildi.");
@@ -434,6 +457,12 @@ export function BudgetDashboard({ initialData }: BudgetDashboardProps) {
                         <PieChart className="w-3.5 h-3.5" />
                         Kategori Dağılımı
                     </TabsTrigger>
+                    {propertyFundsEnabled && (
+                        <TabsTrigger value="property-funds" className="text-xs font-semibold gap-1.5">
+                            <Building2 className="w-3.5 h-3.5" />
+                            Ev Fonları Kasası ({propertyFundsCashSummary.length})
+                        </TabsTrigger>
+                    )}
                 </TabsList>
 
                 {/* Tab 1: Monthly Cash Flow */}
@@ -529,6 +558,125 @@ export function BudgetDashboard({ initialData }: BudgetDashboardProps) {
                         </div>
                     </div>
                 </TabsContent>
+
+                {/* Tab 4: Ev Fonları Kasası (Multi-Tenant Gated) */}
+                {propertyFundsEnabled && (
+                    <TabsContent value="property-funds" className="space-y-4 focus-visible:outline-none">
+                        <div className="bg-white dark:bg-zinc-900 rounded-xl border border-gray-200 dark:border-zinc-800 shadow-xs overflow-hidden">
+                            <div className="px-5 py-4 border-b border-gray-100 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                <div>
+                                    <h3 className="font-bold text-sm text-gray-900 dark:text-white flex items-center gap-2">
+                                        <Building2 className="w-4 h-4 text-blue-600" />
+                                        Ev Fonları Kasa &amp; Alt Hesap Özeti (Standart Burs Kasasından Ayrı)
+                                    </h3>
+                                    <p className="text-xs text-gray-500 mt-0.5">
+                                        Her Ev Fonu (EV-001, EV-002...) kendi satırında takip edilir; standart burs bütçesine karıştırılmaz.
+                                    </p>
+                                </div>
+                                <Link href="/dashboard/property-funds">
+                                    <Button variant="outline" size="sm" className="text-xs gap-1.5">
+                                        <ExternalLink className="w-3.5 h-3.5" />
+                                        Ev Fonları Yönetimi
+                                    </Button>
+                                </Link>
+                            </div>
+
+                            {propertyFundsCashSummary.length === 0 ? (
+                                <div className="p-8 text-center text-xs text-gray-500">
+                                    Henüz tanımlanmış aktif bir Ev Fonu bulunmamaktadır.
+                                </div>
+                            ) : (
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-xs text-left">
+                                        <thead className="bg-gray-50 dark:bg-zinc-800/60 text-gray-600 dark:text-gray-300 uppercase border-b border-gray-200 dark:border-zinc-800">
+                                            <tr>
+                                                <th className="px-4 py-3">Ev Fonu</th>
+                                                <th className="px-4 py-3 text-right">Onaylı Bağış</th>
+                                                <th className="px-4 py-3 text-right">Alım Gideri</th>
+                                                <th className="px-4 py-3 text-right">Kira Geliri</th>
+                                                <th className="px-4 py-3 text-right">İşletme / Vergi</th>
+                                                <th className="px-4 py-3 text-right">Burs Ödemesi</th>
+                                                <th className="px-4 py-3 text-right">Transfer Net</th>
+                                                <th className="px-4 py-3 text-right">Net Kasa</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-gray-100 dark:divide-zinc-800">
+                                            {propertyFundsCashSummary.map((pf: any) => (
+                                                <tr key={pf.id} className="hover:bg-blue-50/30 dark:hover:bg-zinc-800/40">
+                                                    <td className="px-4 py-3">
+                                                        <Link
+                                                            href={`/dashboard/property-funds/${pf.id}`}
+                                                            className="font-bold text-blue-700 hover:underline flex items-center gap-1.5"
+                                                        >
+                                                            <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-800">
+                                                                {pf.code}
+                                                            </span>
+                                                            <span>{pf.title}</span>
+                                                        </Link>
+                                                        {(pf.bankAccountLabel || pf.iban) && (
+                                                            <div className="text-[11px] text-gray-400 mt-0.5 font-mono">
+                                                                {pf.bankAccountLabel} {pf.iban ? `• ${pf.iban}` : ""}
+                                                            </div>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-4 py-3 text-right font-mono font-semibold text-emerald-700 whitespace-nowrap">
+                                                        +{pf.approvedDonations.toLocaleString('tr-TR')} ₺
+                                                    </td>
+                                                    <td className="px-4 py-3 text-right font-mono text-rose-700 whitespace-nowrap">
+                                                        -{pf.acquisitionExpenses.toLocaleString('tr-TR')} ₺
+                                                    </td>
+                                                    <td className="px-4 py-3 text-right font-mono font-semibold text-emerald-700 whitespace-nowrap">
+                                                        +{pf.rentIncome.toLocaleString('tr-TR')} ₺
+                                                    </td>
+                                                    <td className="px-4 py-3 text-right font-mono text-rose-700 whitespace-nowrap">
+                                                        -{pf.operatingExpenses.toLocaleString('tr-TR')} ₺
+                                                    </td>
+                                                    <td className="px-4 py-3 text-right font-mono text-blue-700 whitespace-nowrap">
+                                                        -{pf.scholarshipPayouts.toLocaleString('tr-TR')} ₺
+                                                    </td>
+                                                    <td className="px-4 py-3 text-right font-mono text-gray-700 whitespace-nowrap">
+                                                        {pf.transferNet >= 0 ? "+" : ""}
+                                                        {pf.transferNet.toLocaleString('tr-TR')} ₺
+                                                    </td>
+                                                    <td className={`px-4 py-3 text-right font-mono font-extrabold whitespace-nowrap ${pf.netCashBalance >= 0 ? "text-indigo-900 dark:text-indigo-300" : "text-red-700"}`}>
+                                                        {pf.netCashBalance.toLocaleString('tr-TR')} ₺
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                            {/* Genel Toplam Satırı */}
+                                            <tr className="bg-slate-50 dark:bg-zinc-800/80 font-extrabold border-t-2 border-slate-200 dark:border-zinc-700">
+                                                <td className="px-4 py-3 text-gray-900 dark:text-white">
+                                                    GENEL TOPLAM ({propertyFundsCashSummary.length} Ev Fonu)
+                                                </td>
+                                                <td className="px-4 py-3 text-right font-mono text-emerald-800 whitespace-nowrap">
+                                                    +{propertyFundsCashSummary.reduce((a: number, x: any) => a + x.approvedDonations, 0).toLocaleString('tr-TR')} ₺
+                                                </td>
+                                                <td className="px-4 py-3 text-right font-mono text-rose-800 whitespace-nowrap">
+                                                    -{propertyFundsCashSummary.reduce((a: number, x: any) => a + x.acquisitionExpenses, 0).toLocaleString('tr-TR')} ₺
+                                                </td>
+                                                <td className="px-4 py-3 text-right font-mono text-emerald-800 whitespace-nowrap">
+                                                    +{propertyFundsCashSummary.reduce((a: number, x: any) => a + x.rentIncome, 0).toLocaleString('tr-TR')} ₺
+                                                </td>
+                                                <td className="px-4 py-3 text-right font-mono text-rose-800 whitespace-nowrap">
+                                                    -{propertyFundsCashSummary.reduce((a: number, x: any) => a + x.operatingExpenses, 0).toLocaleString('tr-TR')} ₺
+                                                </td>
+                                                <td className="px-4 py-3 text-right font-mono text-blue-800 whitespace-nowrap">
+                                                    -{propertyFundsCashSummary.reduce((a: number, x: any) => a + x.scholarshipPayouts, 0).toLocaleString('tr-TR')} ₺
+                                                </td>
+                                                <td className="px-4 py-3 text-right font-mono text-gray-800 whitespace-nowrap">
+                                                    {propertyFundsCashSummary.reduce((a: number, x: any) => a + x.transferNet, 0).toLocaleString('tr-TR')} ₺
+                                                </td>
+                                                <td className="px-4 py-3 text-right font-mono text-indigo-950 dark:text-indigo-200 whitespace-nowrap">
+                                                    {propertyFundsCashSummary.reduce((a: number, x: any) => a + x.netCashBalance, 0).toLocaleString('tr-TR')} ₺
+                                                </td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+                        </div>
+                    </TabsContent>
+                )}
             </Tabs>
 
             {/* Transaction Add / Edit Dialog */}

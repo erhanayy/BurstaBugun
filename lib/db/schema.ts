@@ -137,6 +137,7 @@ export const funds = pgTable('funds', {
     isActive: boolean('is_active').default(true).notNull(),
     publishOnWebsite: boolean('publish_on_website').default(true).notNull(),
     showOwnerName: boolean('show_owner_name').default(true).notNull(),
+    propertyFundId: uuid('property_fund_id'), // Nullable bridge to property_funds for multi-year endowment payouts
     createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
@@ -289,7 +290,7 @@ export const fundInvitations = pgTable('fund_invitations', {
 
 // --- Contracts & Agreements ---
 
-export const contractTypeEnum = pgEnum('contract_type', ['KVKK', 'USER_AGREEMENT', 'STUDENT_AGREEMENT', 'WEB_KVKK', 'WEB_DONATION_AGREEMENT', 'OTHER']);
+export const contractTypeEnum = pgEnum('contract_type', ['KVKK', 'USER_AGREEMENT', 'STUDENT_AGREEMENT', 'WEB_KVKK', 'WEB_DONATION_AGREEMENT', 'PROPERTY_FUND_AGREEMENT', 'OTHER']);
 
 export const contracts = pgTable('contracts', {
     id: uuid('id').defaultRandom().primaryKey(),
@@ -927,6 +928,275 @@ export const subscriptionChargeLogsRelations = relations(subscriptionChargeLogs,
         fields: [subscriptionChargeLogs.userId],
         references: [users.id],
     }),
+}));
+
+// --- Sürdürülebilir Ev Alım & Kira Burs Fonu Modülü (Property Endowment Funds) ---
+
+export const propertyFunds = pgTable('property_funds', {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id').references(() => tenants.id).notNull(),
+    code: varchar('code', { length: 32 }).notNull(), // Örn: EV-001
+    title: text('title').notNull(),
+    description: text('description'),
+    status: text('status', { enum: ['planning', 'searching', 'purchased', 'active'] }).default('planning').notNull(),
+    isOpenForParticipation: boolean('is_open_for_participation').default(true).notNull(),
+    lotAmount: integer('lot_amount').notNull(), // 1 Lot tutarı (TL)
+    targetLotCount: integer('target_lot_count').notNull(),
+    targetAmount: integer('target_amount').notNull(), // lotAmount * targetLotCount (veya alım+masraf hedefi)
+    targetCollectionDate: timestamp('target_collection_date'),
+    estimatedPurchaseDate: timestamp('estimated_purchase_date'),
+    bankAccountId: uuid('bank_account_id').references(() => tenantBankAccounts.id, { onDelete: 'set null' }),
+    ibanNote: text('iban_note'),
+    coverImageUrl: text('cover_image_url'),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    isActive: boolean('is_active').default(true).notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (t) => ({
+    tenantCodeUnq: unique().on(t.tenantId, t.code),
+    tenantIdx: index('property_funds_tenant_idx').on(t.tenantId),
+}));
+
+export const propertyFundAllocationRules = pgTable('property_fund_allocation_rules', {
+    id: uuid('id').defaultRandom().primaryKey(),
+    propertyFundId: uuid('property_fund_id').references(() => propertyFunds.id, { onDelete: 'cascade' }).notNull(),
+    label: text('label').notNull(), // Örn: Vakıf Giderleri, Ev Amortisman Giderleri
+    percentage: varchar('percentage', { length: 16 }).notNull(), // Örn: "5", "10.5"
+    description: text('description'),
+    displayOrder: integer('display_order').default(0).notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (t) => ({
+    fundIdx: index('property_fund_alloc_rules_fund_idx').on(t.propertyFundId),
+}));
+
+export const propertyFundInvitations = pgTable('property_fund_invitations', {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id').references(() => tenants.id).notNull(),
+    propertyFundId: uuid('property_fund_id').references(() => propertyFunds.id, { onDelete: 'cascade' }).notNull(),
+    invitedUserId: uuid('invited_user_id').references(() => users.id, { onDelete: 'set null' }),
+    inviteeName: text('invitee_name').notNull(),
+    inviteeEmail: text('invitee_email').notNull(),
+    inviteePhone: text('invitee_phone'),
+    invitedBy: uuid('invited_by').references(() => users.id, { onDelete: 'set null' }),
+    status: text('status', { enum: ['pending', 'accepted', 'cancelled'] }).default('pending').notNull(),
+    customMessage: text('custom_message'),
+    sentAt: timestamp('sent_at').defaultNow().notNull(),
+    acceptedAt: timestamp('accepted_at'),
+}, (t) => ({
+    fundIdx: index('property_fund_invitations_fund_idx').on(t.propertyFundId),
+    tenantIdx: index('property_fund_invitations_tenant_idx').on(t.tenantId),
+}));
+
+export const propertyFundParticipations = pgTable('property_fund_participations', {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id').references(() => tenants.id).notNull(),
+    propertyFundId: uuid('property_fund_id').references(() => propertyFunds.id, { onDelete: 'cascade' }).notNull(),
+    userId: uuid('user_id').references(() => users.id).notNull(),
+    lotCount: integer('lot_count').default(1).notNull(),
+    unitLotAmount: integer('unit_lot_amount').notNull(),
+    committedAmount: integer('committed_amount').notNull(),
+    onBehalfOfName: text('on_behalf_of_name'), // Başkasının adına / anısına (login gerektirmez)
+    onBehalfOfNote: text('on_behalf_of_note'),
+    nameVisibility: text('name_visibility', { enum: ['full', 'initials'] }).default('full').notNull(),
+    amountVisibility: text('amount_visibility', { enum: ['visible', 'hidden'] }).default('visible').notNull(),
+    contractId: uuid('contract_id').references(() => contracts.id, { onDelete: 'set null' }),
+    contractVersion: text('contract_version'),
+    contractAcceptedAt: timestamp('contract_accepted_at').defaultNow().notNull(),
+    status: text('status', { enum: ['committed', 'partial', 'paid'] }).default('committed').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (t) => ({
+    fundIdx: index('property_fund_participations_fund_idx').on(t.propertyFundId),
+    userIdx: index('property_fund_participations_user_idx').on(t.userId),
+}));
+
+export const propertyFundPrivacyLogs = pgTable('property_fund_privacy_logs', {
+    id: uuid('id').defaultRandom().primaryKey(),
+    participationId: uuid('participation_id').references(() => propertyFundParticipations.id, { onDelete: 'cascade' }).notNull(),
+    userId: uuid('user_id').references(() => users.id).notNull(),
+    nameVisibility: text('name_visibility', { enum: ['full', 'initials'] }).notNull(),
+    amountVisibility: text('amount_visibility', { enum: ['visible', 'hidden'] }).notNull(),
+    note: text('note'),
+    changedAt: timestamp('changed_at').defaultNow().notNull(),
+}, (t) => ({
+    participationIdx: index('property_fund_privacy_logs_part_idx').on(t.participationId),
+}));
+
+export const propertyFundPayments = pgTable('property_fund_payments', {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id').references(() => tenants.id).notNull(),
+    propertyFundId: uuid('property_fund_id').references(() => propertyFunds.id, { onDelete: 'cascade' }).notNull(),
+    participationId: uuid('participation_id').references(() => propertyFundParticipations.id, { onDelete: 'cascade' }).notNull(),
+    userId: uuid('user_id').references(() => users.id).notNull(),
+    amount: integer('amount').notNull(),
+    paymentDate: timestamp('payment_date').defaultNow().notNull(),
+    receiptUrl: text('receipt_url'),
+    notes: text('notes'),
+    status: text('status', { enum: ['pending_approval', 'approved', 'rejected'] }).default('pending_approval').notNull(),
+    submittedBy: uuid('submitted_by').references(() => users.id, { onDelete: 'set null' }),
+    approvedBy: uuid('approved_by').references(() => users.id, { onDelete: 'set null' }),
+    approvedAt: timestamp('approved_at'),
+    rejectionReason: text('rejection_reason'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (t) => ({
+    fundIdx: index('property_fund_payments_fund_idx').on(t.propertyFundId),
+    partIdx: index('property_fund_payments_part_idx').on(t.participationId),
+}));
+
+export const propertyAssets = pgTable('property_assets', {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id').references(() => tenants.id).notNull(),
+    propertyFundId: uuid('property_fund_id').references(() => propertyFunds.id, { onDelete: 'cascade' }).notNull().unique(),
+    city: text('city'),
+    district: text('district'),
+    neighborhood: text('neighborhood'),
+    fullAddress: text('full_address'),
+    areaSqm: integer('area_sqm'),
+    roomCount: varchar('room_count', { length: 32 }),
+    floorInfo: varchar('floor_info', { length: 64 }),
+    buildingAge: varchar('building_age', { length: 32 }),
+    purchaseDate: timestamp('purchase_date'),
+    purchasePrice: integer('purchase_price').default(0).notNull(),
+    occupancyStatus: text('occupancy_status', { enum: ['vacant', 'rented'] }).default('vacant').notNull(),
+    photosJson: jsonb('photos_json').default([]).notNull(),
+    documentsJson: jsonb('documents_json').default([]).notNull(),
+    notes: text('notes'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const propertyLeases = pgTable('property_leases', {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id').references(() => tenants.id).notNull(),
+    propertyAssetId: uuid('property_asset_id').references(() => propertyAssets.id, { onDelete: 'cascade' }).notNull(),
+    tenantFullName: text('tenant_full_name').notNull(), // Admin-only (KVKK)
+    tenantTc: varchar('tenant_tc', { length: 20 }), // Admin-only (KVKK)
+    tenantPhone: varchar('tenant_phone', { length: 32 }), // Admin-only (KVKK)
+    tenantEmail: text('tenant_email'), // Admin-only (KVKK)
+    monthlyRent: integer('monthly_rent').notNull(),
+    depositAmount: integer('deposit_amount').default(0).notNull(),
+    startDate: timestamp('start_date').notNull(),
+    endDate: timestamp('end_date'),
+    contractFileUrl: text('contract_file_url'), // Admin-only (KVKK)
+    isCurrent: boolean('is_current').default(true).notNull(),
+    notes: text('notes'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (t) => ({
+    assetIdx: index('property_leases_asset_idx').on(t.propertyAssetId),
+}));
+
+export const propertyFundLedger = pgTable('property_fund_ledger', {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id').references(() => tenants.id).notNull(),
+    propertyFundId: uuid('property_fund_id').references(() => propertyFunds.id, { onDelete: 'cascade' }).notNull(),
+    bankAccountId: uuid('bank_account_id').references(() => tenantBankAccounts.id, { onDelete: 'set null' }),
+    direction: text('direction', { enum: ['income', 'expense'] }).notNull(),
+    category: varchar('category', { length: 64 }).notNull(),
+    title: text('title').notNull(),
+    amount: integer('amount').notNull(),
+    transactionDate: timestamp('transaction_date').defaultNow().notNull(),
+    fiscalYear: integer('fiscal_year').notNull(),
+    documentUrl: text('document_url'),
+    relatedPropertyFundId: uuid('related_property_fund_id').references(() => propertyFunds.id, { onDelete: 'set null' }),
+    notes: text('notes'),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (t) => ({
+    fundYearIdx: index('property_fund_ledger_fund_year_idx').on(t.propertyFundId, t.fiscalYear),
+}));
+
+export const propertyFundPeriodAllocations = pgTable('property_fund_period_allocations', {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id').references(() => tenants.id).notNull(),
+    propertyFundId: uuid('property_fund_id').references(() => propertyFunds.id, { onDelete: 'cascade' }).notNull(),
+    periodId: uuid('period_id').references(() => parametersTenantSeasons.id).notNull(),
+    fundId: uuid('fund_id').references(() => funds.id).notNull().unique(),
+    monthlyAmount: integer('monthly_amount').notNull(),
+    durationMonths: integer('duration_months').default(10).notNull(),
+    targetStudentCount: integer('target_student_count').default(1).notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (t) => ({
+    fundPeriodUnq: unique().on(t.propertyFundId, t.periodId),
+}));
+
+export const propertyFundWaitlist = pgTable('property_fund_waitlist', {
+    id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id').references(() => tenants.id).notNull(),
+    sourcePropertyFundId: uuid('source_property_fund_id').references(() => propertyFunds.id, { onDelete: 'cascade' }).notNull(),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+    note: text('note'),
+    status: text('status', { enum: ['waiting', 'invited', 'contacted'] }).default('waiting').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (t) => ({
+    sourceUserUnq: unique().on(t.sourcePropertyFundId, t.userId),
+}));
+
+// Property Endowment Relations
+export const propertyFundsRelations = relations(propertyFunds, ({ one, many }) => ({
+    tenant: one(tenants, { fields: [propertyFunds.tenantId], references: [tenants.id] }),
+    bankAccount: one(tenantBankAccounts, { fields: [propertyFunds.bankAccountId], references: [tenantBankAccounts.id] }),
+    creator: one(users, { fields: [propertyFunds.createdBy], references: [users.id] }),
+    allocationRules: many(propertyFundAllocationRules),
+    invitations: many(propertyFundInvitations),
+    participations: many(propertyFundParticipations),
+    payments: many(propertyFundPayments),
+    asset: one(propertyAssets, { fields: [propertyFunds.id], references: [propertyAssets.propertyFundId] }),
+    ledgerEntries: many(propertyFundLedger, { relationName: 'ledgerPropertyFund' }),
+    periodAllocations: many(propertyFundPeriodAllocations),
+    waitlistEntries: many(propertyFundWaitlist),
+}));
+
+export const propertyFundAllocationRulesRelations = relations(propertyFundAllocationRules, ({ one }) => ({
+    propertyFund: one(propertyFunds, { fields: [propertyFundAllocationRules.propertyFundId], references: [propertyFunds.id] }),
+}));
+
+export const propertyFundInvitationsRelations = relations(propertyFundInvitations, ({ one }) => ({
+    propertyFund: one(propertyFunds, { fields: [propertyFundInvitations.propertyFundId], references: [propertyFunds.id] }),
+    invitedUser: one(users, { fields: [propertyFundInvitations.invitedUserId], references: [users.id] }),
+}));
+
+export const propertyFundParticipationsRelations = relations(propertyFundParticipations, ({ one, many }) => ({
+    propertyFund: one(propertyFunds, { fields: [propertyFundParticipations.propertyFundId], references: [propertyFunds.id] }),
+    user: one(users, { fields: [propertyFundParticipations.userId], references: [users.id] }),
+    contract: one(contracts, { fields: [propertyFundParticipations.contractId], references: [contracts.id] }),
+    payments: many(propertyFundPayments),
+    privacyLogs: many(propertyFundPrivacyLogs),
+}));
+
+export const propertyFundPrivacyLogsRelations = relations(propertyFundPrivacyLogs, ({ one }) => ({
+    participation: one(propertyFundParticipations, { fields: [propertyFundPrivacyLogs.participationId], references: [propertyFundParticipations.id] }),
+    user: one(users, { fields: [propertyFundPrivacyLogs.userId], references: [users.id] }),
+}));
+
+export const propertyFundPaymentsRelations = relations(propertyFundPayments, ({ one }) => ({
+    propertyFund: one(propertyFunds, { fields: [propertyFundPayments.propertyFundId], references: [propertyFunds.id] }),
+    participation: one(propertyFundParticipations, { fields: [propertyFundPayments.participationId], references: [propertyFundParticipations.id] }),
+    user: one(users, { fields: [propertyFundPayments.userId], references: [users.id] }),
+}));
+
+export const propertyAssetsRelations = relations(propertyAssets, ({ one, many }) => ({
+    propertyFund: one(propertyFunds, { fields: [propertyAssets.propertyFundId], references: [propertyFunds.id] }),
+    leases: many(propertyLeases),
+}));
+
+export const propertyLeasesRelations = relations(propertyLeases, ({ one }) => ({
+    asset: one(propertyAssets, { fields: [propertyLeases.propertyAssetId], references: [propertyAssets.id] }),
+}));
+
+export const propertyFundLedgerRelations = relations(propertyFundLedger, ({ one }) => ({
+    propertyFund: one(propertyFunds, { fields: [propertyFundLedger.propertyFundId], references: [propertyFunds.id], relationName: 'ledgerPropertyFund' }),
+    bankAccount: one(tenantBankAccounts, { fields: [propertyFundLedger.bankAccountId], references: [tenantBankAccounts.id] }),
+}));
+
+export const propertyFundPeriodAllocationsRelations = relations(propertyFundPeriodAllocations, ({ one }) => ({
+    propertyFund: one(propertyFunds, { fields: [propertyFundPeriodAllocations.propertyFundId], references: [propertyFunds.id] }),
+    period: one(parametersTenantSeasons, { fields: [propertyFundPeriodAllocations.periodId], references: [parametersTenantSeasons.id] }),
+    fund: one(funds, { fields: [propertyFundPeriodAllocations.fundId], references: [funds.id] }),
+}));
+
+export const propertyFundWaitlistRelations = relations(propertyFundWaitlist, ({ one }) => ({
+    sourcePropertyFund: one(propertyFunds, { fields: [propertyFundWaitlist.sourcePropertyFundId], references: [propertyFunds.id] }),
+    user: one(users, { fields: [propertyFundWaitlist.userId], references: [users.id] }),
 }));
 
 

@@ -32,6 +32,7 @@ import { ForcePasswordCheck } from "./force-password-check";
 import { ContractEnforcer } from "./contract-enforcer";
 import { MobileMenu } from "@/components/mobile-menu";
 import { getMissingContracts } from "@/lib/actions/agreements";
+import { isPropertyFundsEnabled } from "@/lib/data/property-fund-feature";
 import { auth } from "@/auth";
 import Image from "next/image";
 import { CollapsibleNavSection } from "@/components/ui/collapsible-nav-section";
@@ -79,6 +80,7 @@ export default async function DashboardLayout({
     let pendingContracts: any[] = [];
     let unreadMessageCount = 0;
     let isSelectedStudent = false;
+    const propertyFundsEnabled = await isPropertyFundsEnabled(tenantData.tenantId);
     
     if (tenantData?.userId) {
         pendingContracts = await getMissingContracts(tenantData.userId);
@@ -161,6 +163,9 @@ export default async function DashboardLayout({
                                 <NavItem href="/dashboard/funds/flow" icon={Workflow} label="Fon Akışı" />
                                 <NavItem href="/dashboard/fast-fund" icon={PlusCircle} label="Hızlı Fon (Sihirbaz)" />
                                 <NavItem href="/dashboard/funds" icon={Landmark} label="Fonlarım / Desteklerim" />
+                                {propertyFundsEnabled && (
+                                    <NavItem href="/dashboard/property-funds" icon={Building2} label="Ev Fonları" />
+                                )}
                                 <NavItem href="/dashboard/payment-method" icon={CreditCard} label="Ödeme Yöntemini Değiştir" />
                                 <NavItem href="/dashboard/invitations" icon={CheckSquare} label="Davetler / Onaylar" />
                                 <NavItem href="/dashboard/pool" icon={Users} label="Bursiyer Havuzu" />
@@ -171,6 +176,9 @@ export default async function DashboardLayout({
                         {(userRole === 'contributor') && (
                             <CollapsibleNavSection title="Destekçi" storageKey="contributor">
                                 <NavItem href="/dashboard/funds" icon={Landmark} label="Destek Olduğum Fonlar" />
+                                {propertyFundsEnabled && (
+                                    <NavItem href="/dashboard/property-funds" icon={Building2} label="Ev Fonları" />
+                                )}
                                 <NavItem href="/dashboard/payment-method" icon={CreditCard} label="Ödeme Yöntemini Değiştir" />
                             </CollapsibleNavSection>
                         )}
@@ -326,6 +334,9 @@ export default async function DashboardLayout({
                                             <CollapsibleNavSection title="Burs Fonları" storageKey="sponsor">
                                                 <NavItem href="/dashboard/funds/flow" icon={Workflow} label="Fon Akışı" />
                                                 <NavItem href="/dashboard/funds" icon={Landmark} label="Fonlarım / Desteklerim" />
+                                                {propertyFundsEnabled && (
+                                                    <NavItem href="/dashboard/property-funds" icon={Building2} label="Ev Fonları" />
+                                                )}
                                                 <NavItem href="/dashboard/payment-method" icon={CreditCard} label="Ödeme Yöntemini Değiştir" />
                                                 <NavItem href="/dashboard/invitations" icon={CheckSquare} label="Davetler / Onaylar" />
                                                 <NavItem href="/dashboard/pool" icon={Users} label="Bursiyer Havuzu" />
@@ -336,6 +347,9 @@ export default async function DashboardLayout({
                                         {(userRole === 'contributor') && (
                                             <CollapsibleNavSection title="Destekçi" storageKey="contributor">
                                                 <NavItem href="/dashboard/funds" icon={Landmark} label="Destek Olduğum Fonlar" />
+                                                {propertyFundsEnabled && (
+                                                    <NavItem href="/dashboard/property-funds" icon={Building2} label="Ev Fonları" />
+                                                )}
                                                 <NavItem href="/dashboard/payment-method" icon={CreditCard} label="Ödeme Yöntemini Değiştir" />
                                             </CollapsibleNavSection>
                                         )}

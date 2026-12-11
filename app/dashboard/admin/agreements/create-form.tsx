@@ -14,13 +14,18 @@ export function CreateContractForm() {
         const formData = new FormData(formEl);
 
         try {
+            const typeVal = formData.get("type") as string;
             await createContractVersion({
-                type: formData.get("type") as any,
+                type: typeVal as any,
                 title: formData.get("title") as string,
                 version: formData.get("version") as string,
                 content: formData.get("content") as string,
             });
-            alert("Yeni sözleşme versiyonu başarıyla yayınlandı. Kullanıcılar ana sayfaya giriş yaptıklarında imzalamak zorunda kalacaklar.");
+            alert(
+                typeVal === "PROPERTY_FUND_AGREEMENT"
+                    ? "Yeni Ev Fonu Katılım Sözleşmesi başarıyla yayınlandı. Katılımcılar lot alımı yaparken bu metni onaylayacaktır."
+                    : "Yeni sözleşme versiyonu başarıyla yayınlandı. Kullanıcılar ana sayfaya giriş yaptıklarında imzalamak zorunda kalacaklar."
+            );
             formEl.reset();
         } catch (error) {
             console.error(error);
@@ -38,6 +43,7 @@ export function CreateContractForm() {
                     <option value="USER_AGREEMENT">Kullanıcı (Portal) Sözleşmesi</option>
                     <option value="KVKK">KVKK ve Veri Paylaşım Sözleşmesi</option>
                     <option value="STUDENT_AGREEMENT">Öğrenci Yalan Beyan Taahhütnamesi</option>
+                    <option value="PROPERTY_FUND_AGREEMENT">Ev Fonu Katılım Sözleşmesi</option>
                     <option value="OTHER">Diğer</option>
                 </select>
             </div>

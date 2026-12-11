@@ -318,6 +318,90 @@ Bu dosya yeni geliştirilen her özelliğin çalışma mantıklarını, akışla
     2. **`Geçmiş Çekimler`:** `payments` (`completed` / `failed`, `subscription` / `credit_card`) kayıtları ile `subscription_charge_logs` başarısız çekim denemelerinin birleşik görünümü.
   - **Filtreler:** Her iki sekmede ortak çalışan Türkçe karakter uyumlu **Bursveren Adı Arama**, **Ay** ve **Yıl** (`Tüm Yıllar` varsayılan) filtreleri; `Geçmiş Çekimler` sekmesinde ek olarak **`Tüm Çekimler` / `Başarılı Çekim` / `Başarısız Çekim`** durum filtresi ve anlık özet toplamları.
   - **Satır Renklendirmesi:** Başarılı çekimler yeşil satır + yeşil rozet (`bg-emerald-50/70`), başarısız çekimler kırmızı satır + kırmızı rozet + Moka/banka hata açıklaması (`bg-red-50/75`) ile gösterilir.
+- **Dağıtım Durumu:**
+  - GitHub (`main` → `ff2438d`) push edildi ve Google Cloud Run (`bursta-fbiad`) servisine **`bursta-fbiad-00087-85x`** revision'ı ile %100 trafik yönlendirilerek canlıya alındı (7 Aralık 2026).
+
+---
+
+### 22. Sürdürülebilir Ev Alım & Kira Burs Fonu Programı — Faz A (Temel Altyapı, Ev Silueti Kartları, Lot & Sözleşmeli Katılım) (11 Aralık 2026)
+
+- **Gereksinim & Vizyon:**
+  - *"Bugünkü Bağışınız ile Hayat Boyu Yardım"* yaklaşımıyla vakfa gayrimenkul (ev) satın alınması ve kira gelirleriyle her akademik dönem sürdürülebilir burs ağı kurulması için bağımsız ve Multi-Tenant kontrollü **Ev Fonları** modülünün Faz A altyapısı geliştirildi.
+- **Multi-Tenant Modül Anahtarı (`ENABLE_PROPERTY_FUNDS`):**
+  - `lib/data/property-fund-feature.ts` (`isPropertyFundsEnabled`) eklendi; Admin Parametreler (`/dashboard/admin/parameters`) ekranından vakıf bazında açılıp kapatılabilir.
+  - Parametre kapalıyken sol menü, sayfalar ve aksiyonlar diğer vakıflarda tamamen gizlenir.
+- **Veritabanı Mimarisi (`lib/db/schema.ts` & `scratch/migrate-property-funds.cjs`):**
+  - 11 yeni tablo tanımlandı: `property_funds`, `property_fund_allocation_rules`, `property_fund_invitations`, `property_fund_participations`, `property_fund_privacy_logs`, `property_fund_payments`, `property_assets`, `property_leases`, `property_fund_ledger`, `property_fund_period_allocations`, `property_fund_waitlist`.
+  - `contract_type` enum'ına `PROPERTY_FUND_AGREEMENT` eklendi (normal portal girişindeki `ContractEnforcer` kilidinden muaf tutuldu; yalnızca lot alımında imzalanır).
+  - `funds` tablosuna ileriki Faz D çok yıllı havuz/burs entegrasyonu için nullable `property_fund_id` köprü kolonu eklendi.
+- **Ekranlar ve Özellikler (Faz A):**
+  - **Ev Fonları Ana Ekranı (`/dashboard/property-funds`):**
+    - SVG **Ev Silueti Kartları** (`components/property-funds/house-card.tsx`), 4 aşamalı çatı/çerçeve renk skalası (`⚪ Beyaz: Planlama`, `🟡 Sarı: Ev Bakılıyor`, `🟢 Yeşil: Ev Alındı`, `🔵 Mavi: Kiraya Verildi & Burs Vermeye Hazır` + boşsa `Kiracı Aranıyor`), katılımcı renk balonları (`⚪ Davetli`, `🟡 Sözleşmeli`, `🟢 Tamamlandı`) ve **tüm renk balonlarında açıklayıcı hover tooltip**.
+    - Yalnızca Admin'e görünen **`+ Yeni Ev Fonu`** modalı (`tenant_bank_accounts` IBAN seçimi + satır satır oransal kesinti politikası) ve **`Sonraki Fon Talepleri`** listesi.
+  - **Ev Fonu Detay Merkezi (`/dashboard/property-funds/[id]`):**
+    - Kopyalanabilir IBAN kartı, satır satır kesinti politikası, Admin **Katılımcı Davet Et** modalı (*"Bugünkü Bağışınız ile Hayat Boyu Yardım"* otomatik e-postası + uygulama içi bildirim), **Lot Al & Sözleşme Onayla** modalı (çoklu lot, *Başkasının Adına / Anısına* metin ithafı, loglanan görünürlük tercihleri), kapalı fonlarda **Sonraki Fona Talep Bırak (Waitlist)** ve 4 sekmeli rol bazlı detay yapısı.
+- **Birim Testleri:** `__tests__/property-funds-phase-a.test.tsx` (13/13 test geçti).
+
+---
+
+### 23. Sürdürülebilir Ev Alım & Kira Burs Fonu Programı — Faz B (1-to-N Dekont, Admin Onay/Ret, Doğrudan Tahsilat ve Hatırlatmalar) (11 Aralık 2026)
+
+- **Sunucu Aksiyonları (`lib/actions/property-funds.ts`) & Yardımcılar (`components/property-funds/status-meta.ts`):**
+  - `computeParticipationStatus(approvedSum, committedAmount)`: Onaylı toplam tutara göre katılım statüsünü deterministik olarak `committed` → `partial` (🟡 Sarı) → `paid` (🟢 Yeşil) olarak hesaplar.
+  - `submitPropertyFundReceipt`: Katılımcının kendi lot katılımı için `/api/upload` (GCS `fbiad-burs-documents`) üzerinden PDF/görsel dekont yükleyerek 1-to-N taksit kaydını `pending_approval` durumunda yönetici onayına göndermesini sağlar (sahiplik kontrolü + tutar doğrulaması dahil).
+  - `recordPropertyFundPaymentByAdmin`: Yöneticinin banka hesap ekstresinden gelen EFT/Havale tutarını doğrudan `approved` olarak işlemesini, 1-to-N taksit toplamıyla katılım statüsünü otomatik güncellemesini ve katılımcıya uygulama içi bildirim göndermesini sağlar.
+  - `reviewPropertyFundPayment`: Bekleyen dekontların tek tıkla onaylanmasını (`approved` + otomatik Sarı→Yeşil geçişi + bildirim) veya gerekçeyle reddedilmesini (`rejected` + `rejectionReason` + katılımcıya ret bildirimi) sağlar; daha önce işlenmiş kayıtların tekrar işlenmesini engeller.
+  - `sendPropertyFundReminderEmail`: Kalan bakiyesi > 0 olan katılımcılara fonun banka/IBAN bilgileri, kalan bakiye, portal dekont linki ve *"Bugünkü Bağışınız ile Hayat Boyu Yardım"* mottosuyla hatırlatma e-postası (`lib/email.ts`) gönderir.
+- **Arayüz Geliştirmeleri (`app/dashboard/property-funds/[id]/property-fund-detail-client.tsx`):**
+  - **Katılımcı Dekont Yükle Modalı:** Hero ve satır içi aksiyonlardan açılır; çoklu lot katılımları arasında seçim, kalan bakiye ön dolumu, GCS dosya yükleme ve taksit notu içerir.
+  - **Admin Onay Bekleyen Dekontlar Paneli:** Sekme 1 üstünde amber uyarı paneli olarak görünür; dekont önizleme linki, tek tıkla `Onayla` ve gerekçeli `Reddet` modalı sunar.
+  - **1-to-N Genişletilebilir Taksit Satırları:** Katılımcı satırlarında kısmi ödeme ilerleme çubuğu (`Kısmi (%XX)`), onay bekleyen tutar rozeti ve tıklandığında açılan taksit/dekont geçmişi listesi.
+  - **WhatsApp & E-Posta Hatırlatmaları:** Kalan bakiyesi olan katılımcılar için masaüstünde `whatsapp://send` (1.5 sn Web fallback'li), mobilde `wa.me` üzerinden fon IBAN'ı ve bakiye ön dolumlu WhatsApp hatırlatması + onay modallı E-posta hatırlatması.
+- **Birim Testleri:** `__tests__/property-funds-phase-b.test.ts` (15/15 test geçti; Faz A + Faz B toplam 28/28 geçti).
+
+---
+
+### 24. Sürdürülebilir Ev Alım & Kira Burs Fonu Programı — Faz C (1:1 Ev Kaydı, Alım Bilançosu, KVKK Kira & Yıl Yıl Gelir-Gider Defteri) (11 Aralık 2026)
+
+- **Sunucu Aksiyonları (`lib/actions/property-funds.ts`) & Yardımcılar (`components/property-funds/status-meta.ts`):**
+  - `sanitizeLeaseForViewer(lease, isAdmin)`: KVKK gereği kiracı kişisel bilgilerini (`tenantFullName`, `tenantTc`, `tenantPhone`, `tenantEmail`, `contractFileUrl`, `notes`) katılımcı (non-admin) yanıtlarında kesin olarak `null` değerine çeker; katılımcılar yalnızca aylık kira tutarı, dönem tarihleri ve doluluk durumunu görür.
+  - `computeLedgerSummary(entries, totalApprovedDonations)`: Alım bilançosu (`purchase_price`, `title_deed_fee`, `broker_fee`, `notary_fee`, `renovation`), kira gelirleri, işletme/vergi giderleri, burs ödemeleri ve fonlar arası transferlerin kasa bakiyelerini deterministik olarak hesaplar.
+  - `upsertPropertyAsset`: 1:1 `property_assets` kaydı (adres, m², oda, kat, bina yaşı, alım bedeli, fotoğraf galerisi + tapu/ekspertiz belgeleri `/api/upload` GCS entegrasyonu) ve opsiyonel `purchased` (🟢 Yeşil) statü geçişi.
+  - `updatePropertyOccupancyStatus`: Ev boşaldığında `occupancyStatus = 'vacant'` ve aktif kontratı pasif yapar; fon statüsü **Mavi (`active`)** kalmaya devam ederek kart ve detayda **"Kiracı Aranıyor"** rozeti görünür.
+  - `upsertPropertyLease`: Admin'e özel KVKK korumalı kira kontratı girişi/güncellemesi ve opsiyonel `active` (🔵 Mavi) statü geçişi.
+  - `addPropertyFundLedgerEntry` & `deletePropertyFundLedgerEntry`: Yıl (`fiscalYear`) bazlı kira, vergi (emlak/gelir vergisi), DASK, bakım-onarım, vakıf payı ve amortisman hareketlerinin belge ekiyle işlenmesi.
+  - `transferBetweenPropertyFunds`: Kaynak ve hedef Ev Fonu arasında tek `db.transaction` içinde karşılıklı `fund_transfer_out` (`expense`) ve `fund_transfer_in` (`income`) çift kayıt oluşturan atomik nakit transferi.
+- **Arayüz Bileşenleri:**
+  - `components/property-funds/property-asset-tab.tsx` (Sekme 2): Ev özellikleri, lightbox'lı fotoğraf galerisi, tapu belgeleri, Alım Bilançosu özeti ve KVKK korumalı Kira/Kiracı yönetimi.
+  - `components/property-funds/property-ledger-tab.tsx` (Sekme 3): Yıl/yön/kategori filtreli 4 KPI'lı şeffaf defter, `.xlsx` Excel dışa aktarımı, gelir/gider giriş modalı ve fonlar arası transfer modalı.
+- **Birim Testleri:** `__tests__/property-funds-phase-c.test.ts` (12/12 test geçti; Faz A + Faz B + Faz C toplam 40/40 geçti).
+
+---
+
+### 25. Sürdürülebilir Ev Alım & Kira Burs Fonu Programı — Faz D (Çok Yıllı Bursiyer Entegrasyonu, Bütçe Ev Fonları Kasası & Test Senaryoları) (11 Aralık 2026)
+
+- **Çok Yıllı Havuz Köprüsü (`lib/actions/property-funds.ts` & `components/property-funds/status-meta.ts`):**
+  - `buildBridgedFundPayload`: Mevcut ekranların (Havuz, Fonlar, Ödemeler, Evrak Takibi) null/undefined hatası vermemesi için bağlı `funds` satırının tüm standart kolonlarını (`ownerId`, `title`, `period`, `monthlyLimit`, `yearlyLimit`, `durationMonths`, `targetStudentCount`, `startDate`, `endDate`, `paymentMethod`, `collectedAmount`, `distributedAmount`, `isActive`, `publishOnWebsite`, `showOwnerName`) eksiksiz doldurur.
+  - `createPropertyFundPeriodAllocation` & `updatePropertyFundPeriodAllocation`: Her akademik dönem için Ev Fonu bazında özelleştirilebilir burs kotası açar (mükerrer dönem korumalı) ve değişiklikleri bağlı `funds` satırına senkronize eder.
+  - `getPropertyFundDetailData`: Dönem bazlı fonlanan bursiyerleri (`fund_selections` + `student_payment_logs`) toplar; katılımcılara KVKK gereği maskeli (`maskFullName`), Admin'e açık ad-soyad ile sunar.
+- **Sekme 4 Arayüzü (`components/property-funds/property-students-tab.tsx`):**
+  - Yıl/dönem filtreli bursiyer kartları, toplam fonlanan öğrenci ve ödenen burs KPI'ları, Admin için **`+ Yeni Dönem Burs Kotası Aç`**, **`Havuzdan Öğrenci Seç`** (`/dashboard/pool?fundId=...`), **`Ödemeleri Yönet`** (`/dashboard/funds/.../students`) ve kota düzenleme modalları.
+- **Bütçe & Kasa Raporu Entegrasyonu (`lib/actions/budget.ts`, `app/dashboard/admin/budget/budget-dashboard.tsx`):**
+  - Mevcut standart burs bütçesi gelir (`payments`) ve gider (`student_payment_logs`) sorgularına `isNull(funds.propertyFundId)` filtresi eklenerek Ev Fonu köprü kayıtlarının standart burs kasasına karışması önlendi.
+  - `ENABLE_PROPERTY_FUNDS === 'true'` olan vakıflarda Bütçe ekranına **`Ev Fonları Kasası`** sekmesi (her ev fonu ayrı satır + genel toplam) ve Excel raporuna `Ev Fonları Kasası` sayfası eklendi.
+- **Birim Testleri & Manuel Test Senaryosu:**
+  - `__tests__/property-funds-phase-d.test.ts` (9/9 test geçti; Faz A+B+C+D toplam **50/50 test geçti**).
+  - Tüm modülü kapsayan uçtan uca manuel test kılavuzu `docs/property_funds_test_scenarios.md` dosyasına eklendi.
+- **Test Geri Bildirim İyileştirmeleri (11 Aralık 2026):**
+  - `components/property-funds/house-card.tsx`: Ev silueti dış çizgileri sol menüdeki kurumsal lacivert (`var(--nav-bg, #1E3A5F)`) ile güncellendi; SVG çatı/baca (`vectorEffect="non-scaling-stroke"`) ve ev gövdesinde birebir eşit `3px` çizgi kalınlığı, çatı içine kepli 1 kadın + 1 erkek üniversiteli öğrenci kurumsal SVG avatarları ve gövde üst satırında `Katılıma Açık` yanında durum rozeti (tooltip'li) yerleşimi sağlandı.
+  - `app/dashboard/property-funds/[id]/property-fund-detail-client.tsx` & `lib/actions/property-funds.ts`: Sadeleştirilmiş davet akışı — Davet modalı yalnızca **`Kaydet`** ile kaydı oluşturup kapanır; tüm **E-Posta** (`sendPropertyFundInvitationEmail`) ve **WhatsApp** gönderimleri aşağıdaki listeden akıllı biçimde yönetilir (⚪ Beyaz satırlarda davet mesajı, 🟡 Sarı satırlarda IBAN & ödeme hatırlatması).
+  - `property-fund-detail-client.tsx` & `property-asset-tab.tsx`: Davet ve kira kontratı modallarındaki telefon alanları sistem genelindeki standart `PhoneInput` (`00 90 5XX XXX XX XX`) bileşenine geçirildi.
+  - `status-meta.ts` & `lib/actions/property-funds.ts`: WhatsApp ve E-Posta davet metinlerinde `/dashboard/property-funds/...` yerine kayıtlı kullanıcılar için `/login`, ilk defa girenler için `/register` yönlendirme bağlantıları eklendi.
+
+
+
+
+
 
 
 
