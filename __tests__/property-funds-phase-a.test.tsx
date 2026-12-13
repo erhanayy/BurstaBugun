@@ -56,7 +56,11 @@ jest.mock("next/cache", () => ({
 }));
 
 import { isPropertyFundsEnabled } from "@/lib/data/property-fund-feature";
-import { getMissingContracts } from "@/lib/actions/agreements";
+import {
+    getMissingContracts,
+    getActivePropertyFundContract,
+    createContractVersion,
+} from "@/lib/actions/agreements";
 import {
     createPropertyFund,
     joinPropertyFund,
@@ -96,15 +100,24 @@ describe("Faz A — Sürdürülebilir Ev Fonları Unit Testleri", () => {
         });
     });
 
-    // 2. Contract Enforcer Exemption
-    describe("getMissingContracts (PROPERTY_FUND_AGREEMENT Muafiyeti)", () => {
-        it("PROPERTY_FUND_AGREEMENT normal portal giriş sözleşmelerine dahil edilmez", async () => {
+    // 2. Contract Enforcer Exemption & Multi-Tenant Contract Resolution
+    describe("Sözleşmeler — Multi-Tenant Öncelik, Genel Şablon Yedeği ve İlk Login Muafiyeti", () => {
+        it("PROPERTY_FUND_AGREEMENT ilk portal girişinde asla gelmez; tenant'a özel KVKK genel şablonu ezer", async () => {
+            mockGetCurrentTenant.mockResolvedValue({
+                tenantId: "tenant-fbiad",
+                userId: "user-1",
+                userRole: "sponsor",
+                isSuperAdmin: false,
+            });
             mockFindMany.mockImplementation((table: string) => {
                 if (table === "contracts") {
                     return Promise.resolve([
-                        { id: "c-kvkk", type: "KVKK", isActive: true },
-                        { id: "c-prop", type: "PROPERTY_FUND_AGREEMENT", isActive: true },
-                        { id: "c-web", type: "WEB_KVKK", isActive: true },
+                        { id: "c-kvkk-global", tenantId: null, type: "KVKK", isActive: true },
+                        { id: "c-kvkk-fbiad", tenantId: "tenant-fbiad", type: "KVKK", isActive: true },
+                        { id: "c-user-global", tenantId: null, type: "USER_AGREEMENT", isActive: true },
+                        { id: "c-prop-fbiad", tenantId: "tenant-fbiad", type: "PROPERTY_FUND_AGREEMENT", isActive: true },
+                        { id: "c-prop-global", tenantId: null, type: "PROPERTY_FUND_AGREEMENT", isActive: true },
+                        { id: "c-web", tenantId: "tenant-fbiad", type: "WEB_KVKK", isActive: true },
                     ]);
                 }
                 if (table === "userContracts") {
@@ -114,7 +127,49 @@ describe("Faz A — Sürdürülebilir Ev Fonları Unit Testleri", () => {
             });
 
             const missing = await getMissingContracts("user-1");
-            expect(missing.map((c: any) => c.id)).toEqual(["c-kvkk"]);
+            // FBİAD KVKK genel KVKK'yı ezer; USER_AGREEMENT için tenant kaydı olmadığından genel şablon gelir;
+            // PROPERTY_FUND_AGREEMENT ve WEB_KVKK ilk girişte KESİNLİKLE gelmez!
+            expect(missing.map((c: any) => c.id)).toEqual(["c-kvkk-fbiad", "c-user-global"]);
+        });
+
+        it("getActivePropertyFundContract önce tenant'a özel v2.0 sözleşmeyi, yoksa tenantId=null genel v1.0 şablonu döner", async () => {
+            mockFindMany.mockResolvedValueOnce([
+                { id: "ctr-global-v1", tenantId: null, type: "PROPERTY_FUND_AGREEMENT", version: "1.0", isActive: true },
+                { id: "ctr-fbiad-v2", tenantId: "tenant-fbiad", type: "PROPERTY_FUND_AGREEMENT", version: "2.0", isActive: true },
+            ]);
+            const fbiadContract = await getActivePropertyFundContract("tenant-fbiad");
+            expect(fbiadContract?.id).toBe("ctr-fbiad-v2");
+
+            mockFindMany.mockResolvedValueOnce([
+                { id: "ctr-global-v1", tenantId: null, type: "PROPERTY_FUND_AGREEMENT", version: "1.0", isActive: true },
+            ]);
+            const otherTenantContract = await getActivePropertyFundContract("tenant-other");
+            expect(otherTenantContract?.id).toBe("ctr-global-v1");
+        });
+
+        it("createContractVersion yeni sözleşmeyi yalnızca aktif tenantId ile kaydeder", async () => {
+            mockGetCurrentTenant.mockResolvedValue({
+                tenantId: "tenant-fbiad",
+                userId: "u-admin",
+                userRole: "admin",
+                isSuperAdmin: false,
+            });
+
+            await createContractVersion({
+                type: "PROPERTY_FUND_AGREEMENT",
+                title: "FBİAD Ev Fonu Sözleşmesi",
+                version: "2.1",
+                content: "Güncel metin",
+            });
+
+            expect(mockInsertValues).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    tenantId: "tenant-fbiad",
+                    type: "PROPERTY_FUND_AGREEMENT",
+                    version: "2.1",
+                    isActive: true,
+                })
+            );
         });
     });
 
@@ -255,8 +310,15 @@ describe("Faz A — Sürdürülebilir Ev Fonları Unit Testleri", () => {
             mockFindFirst.mockImplementation((table: string) => {
                 if (table === "systemParameters") return Promise.resolve({ value: "true" });
                 if (table === "propertyFunds") return Promise.resolve({ id: "pf-1", isOpenForParticipation: true, lotAmount: 250000 });
-                if (table === "contracts") return Promise.resolve({ id: "ctr-1", version: "1.0", title: "Ev Fonu Katılım Sözleşmesi" });
                 return Promise.resolve(null);
+            });
+            mockFindMany.mockImplementation((table: string) => {
+                if (table === "contracts") {
+                    return Promise.resolve([
+                        { id: "ctr-1", tenantId: "t-1", type: "PROPERTY_FUND_AGREEMENT", version: "2.0", title: "FBİAD Vakfı Ev Fonu Katılım Sözleşmesi", isActive: true },
+                    ]);
+                }
+                return Promise.resolve([]);
             });
 
             const res = await joinPropertyFund({

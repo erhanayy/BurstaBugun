@@ -24,7 +24,10 @@ jest.mock("@/lib/db", () => ({
             },
             fundSelections: { findMany: (...a: any[]) => mockFindMany("fundSelections", ...a) },
             studentPaymentLogs: { findMany: (...a: any[]) => mockFindMany("studentPaymentLogs", ...a) },
-            contracts: { findFirst: (...a: any[]) => mockFindFirst("contracts", ...a) },
+            contracts: {
+                findFirst: (...a: any[]) => mockFindFirst("contracts", ...a),
+                findMany: (...a: any[]) => mockFindMany("contracts", ...a),
+            },
             tenantBankAccounts: { findMany: (...a: any[]) => mockFindMany("tenantBankAccounts", ...a) },
             tenantUsers: { findMany: (...a: any[]) => mockFindMany("tenantUsers", ...a) },
             budgetOpeningBalances: { findMany: (...a: any[]) => mockFindMany("budgetOpeningBalances", ...a) },

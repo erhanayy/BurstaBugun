@@ -294,13 +294,16 @@ export const contractTypeEnum = pgEnum('contract_type', ['KVKK', 'USER_AGREEMENT
 
 export const contracts = pgTable('contracts', {
     id: uuid('id').defaultRandom().primaryKey(),
+    tenantId: uuid('tenant_id').references(() => tenants.id, { onDelete: 'cascade' }), // NULL = genel varsayılan şablon; doluysa vakfa özel sözleşme
     type: contractTypeEnum('type').notNull(),
     version: text('version').notNull(), // e.g. "1.0", "2024-02-19"
     title: text('title').notNull(),
     content: text('content').notNull(), // HTML or Markdown
     isActive: boolean('is_active').default(true).notNull(),
     createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (t) => ({
+    tenantTypeIdx: index('contracts_tenant_type_idx').on(t.tenantId, t.type),
+}));
 
 export const userContracts = pgTable('user_contracts', {
     id: uuid('id').defaultRandom().primaryKey(),
@@ -552,7 +555,11 @@ export const studentPaymentLogsRelations = relations(studentPaymentLogs, ({ one 
     }),
 }));
 
-export const contractsRelations = relations(contracts, ({ many }) => ({
+export const contractsRelations = relations(contracts, ({ one, many }) => ({
+    tenant: one(tenants, {
+        fields: [contracts.tenantId],
+        references: [tenants.id],
+    }),
     acceptances: many(userContracts),
 }));
 

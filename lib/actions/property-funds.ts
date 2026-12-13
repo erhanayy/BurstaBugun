@@ -27,6 +27,7 @@ import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getCurrentTenant } from "@/lib/data/tenant";
 import { isPropertyFundsEnabled } from "@/lib/data/property-fund-feature";
+import { getActivePropertyFundContract } from "@/lib/actions/agreements";
 import { maskFullName } from "@/lib/utils";
 import { sendEmail, EMAIL_CODES } from "@/lib/email";
 import {
@@ -460,13 +461,7 @@ export async function getPropertyFundDetailData(fundId: string) {
     const canSeeFullDetails = admin || isCurrentUserParticipant;
 
     // Fetch active property fund agreement
-    const activeContract = await db.query.contracts.findFirst({
-        where: and(
-            eq(contracts.type, "PROPERTY_FUND_AGREEMENT"),
-            eq(contracts.isActive, true)
-        ),
-        orderBy: [desc(contracts.createdAt)],
-    });
+    const activeContract = await getActivePropertyFundContract(tenantData.tenantId);
 
     // Totals
     let totalCommittedLots = 0;
@@ -1394,13 +1389,7 @@ export async function joinPropertyFund(input: {
         return { success: false, error: "Bu Ev Fonu şu an yeni katılıma kapalıdır." };
     }
 
-    const activeContract = await db.query.contracts.findFirst({
-        where: and(
-            eq(contracts.type, "PROPERTY_FUND_AGREEMENT"),
-            eq(contracts.isActive, true)
-        ),
-        orderBy: [desc(contracts.createdAt)],
-    });
+    const activeContract = await getActivePropertyFundContract(tenantData.tenantId);
 
     if (!activeContract) {
         return {

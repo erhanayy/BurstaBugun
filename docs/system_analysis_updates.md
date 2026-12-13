@@ -398,6 +398,22 @@ Bu dosya yeni geliştirilen her özelliğin çalışma mantıklarını, akışla
   - `property-fund-detail-client.tsx` & `property-asset-tab.tsx`: Davet ve kira kontratı modallarındaki telefon alanları sistem genelindeki standart `PhoneInput` (`00 90 5XX XXX XX XX`) bileşenine geçirildi.
   - `status-meta.ts` & `lib/actions/property-funds.ts`: WhatsApp ve E-Posta davet metinlerinde `/dashboard/property-funds/...` yerine kayıtlı kullanıcılar için `/login`, ilk defa girenler için `/register` yönlendirme bağlantıları eklendi.
 
+---
+
+### 26. Sözleşmeler (`contracts`) Multi-Tenant İzolasyonu & FBİAD Vakfı v2.0 Ev Fonu Katılım Sözleşmesi (13 Aralık 2026)
+
+- **Multi-Tenant Sözleşme Mimarisi (`lib/db/schema.ts` & `scratch/migrate-contracts-tenant.cjs`):**
+  - `contracts` tablosuna nullable `tenant_id UUID REFERENCES tenants(id)` kolonu ve `contracts_tenant_type_idx` indeksi eklendi.
+  - **Önceliklendirme Kuralı (Tenant-First + Global Fallback):** `lib/actions/agreements.ts` (`getMissingContracts`, `getActivePropertyFundContract`, `getAdminContracts`, `createContractVersion`), `lib/actions/property-funds.ts` ve `app/api/public/contracts/route.ts` içerisinde her sözleşme tipi için önce aktif vakfın `tenant_id`'sine özel aktif sözleşme aranır; yoksa `tenant_id IS NULL` olan genel varsayılan şablon kullanılır.
+  - Yeni versiyon eklenirken (`createContractVersion`) yalnızca aktif vakfın kendi önceki versiyonları pasif yapılır; `tenant_id IS NULL` genel şablonlara veya başka vakıflara dokunulmaz.
+  - **İlk Login Muafiyeti:** `PROPERTY_FUND_AGREEMENT` (Ev Fonu Katılım Sözleşmesi), `WEB_KVKK` ve `WEB_DONATION_AGREEMENT` ilk portal girişindeki `ContractEnforcer` kilidinden muaf tutulmaya devam eder.
+- **FBİAD Vakfı v2.0 Ev Fonu Katılım Sözleşmesi:**
+  - Mevcut FBİAD markalı sözleşmeler (`KVKK`, `USER_AGREEMENT`, `WEB_KVKK`, `WEB_DONATION_AGREEMENT`) FBİAD tenant'ına bağlandı; genel v1.0 `PROPERTY_FUND_AGREEMENT` diğer vakıflar için `tenant_id = NULL` genel şablon olarak korundu.
+  - FBİAD Vakfı unvanı, resmi adresi (`Kısıklı Alemdağ Cad. No:60 Masaldan İş Merkezi E Blok Kat:3 No:9 Üsküdar/İstanbul`), hedef aşımında alım bütçesini artırma/başka fona aktarma yetkisi (Madde 4.1), giderlerden katılımcıların ek mali/hukuki sorumluluğu olmayacağı güvencesi (Madde 7.1) ve dijital onayla birlikte yazılı ıslak imzalı nüsha hükmü (Madde 9.2) içeren **v2.0** sözleşme FBİAD Vakfı'na özel olarak yayına alındı.
+- **Admin Ekranı (`app/dashboard/admin/agreements/page.tsx`):**
+  - Her sözleşme satırında **`Kuruma Özel`** / **`Genel Şablon`** kapsam rozeti ve açılır **`Metni Önizle`** alanı eklendi.
+
+
 
 
 
