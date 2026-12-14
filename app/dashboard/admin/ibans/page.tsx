@@ -16,10 +16,11 @@ export default async function AdminIbansPage() {
         redirect("/dashboard");
     }
 
-    // Fona atanmış (active) olan ve IBAN bilgisini girmiş öğrencileri çekelim.
+    // Fona atanmış (active) ve başvurusu aktif olan öğrencileri çekelim.
     const activeStudents = await db.query.applications.findMany({
         where: and(
             eq(applications.tenantId, tenantData.tenantId),
+            eq(applications.isActive, true),
             eq(applications.status, 'active')
         ),
         with: {

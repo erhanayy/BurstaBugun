@@ -13,6 +13,14 @@ export function ApplicantActions({ appId, isActive }: { appId: string, isActive:
     const [isSending, setIsSending] = useState(false);
 
     const handleToggle = async () => {
+        const confirmMessage = isActive
+            ? "Bu bursiyerin bu dönemdeki başvurusu ve aktif fon eşleşmesi pasife çekilecektir.\n\n• Kullanıcı hesabı kapanmaz.\n• Bugüne kadar ödenen burslar raporlarda korunur.\n• Gelecek ayların burs ödeme listesinden düşer ve fon kontenjanı boşa çıkar.\n\nOnaylıyor musunuz?"
+            : "Bu bursiyerin başvurusu tekrar aktife alınacaktır.\n(Önceki fon eşleşmeleri otomatik açılmaz; gerekirse havuzdan yeniden seçilebilir.)\n\nOnaylıyor musunuz?";
+
+        if (!window.confirm(confirmMessage)) {
+            return;
+        }
+
         setIsToggling(true);
         try {
             await toggleApplicationActiveStatus(appId, isActive);

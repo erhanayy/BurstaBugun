@@ -8,6 +8,8 @@ import { format, addMonths } from "date-fns";
 import { tr } from "date-fns/locale";
 import UpcomingTable from "./upcoming-table";
 
+export const dynamic = "force-dynamic";
+
 export default async function UpcomingPaymentsPage({ searchParams }: { searchParams: { search?: string, fundId?: string, year?: string, month?: string, period?: string } }) {
     const tenantData = await getCurrentTenant();
     if (!tenantData) return redirect("/login");
@@ -58,6 +60,8 @@ export default async function UpcomingPaymentsPage({ searchParams }: { searchPar
     let upcoming = activeSelections
         .filter(selection => {
             if (!selection.fund || !selection.fund.isActive) return false;
+            if (selection.fund.tenantId !== tenantData.tenantId) return false;
+            if (!selection.application || !selection.application.isActive) return false;
             if (searchObj.fundId && selection.fundId !== searchObj.fundId) return false;
             if (currentPeriod && selection.fund?.period !== currentPeriod) return false;
             return true;

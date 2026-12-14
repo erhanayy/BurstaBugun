@@ -8,6 +8,8 @@ import { format } from "date-fns";
 import { tr } from "date-fns/locale";
 import HistoryTable from "./history-table";
 
+export const dynamic = "force-dynamic";
+
 export default async function PaymentsHistoryPage({ searchParams }: { searchParams: { search?: string, fundId?: string, year?: string, month?: string, period?: string } }) {
     const tenantData = await getCurrentTenant();
     if (!tenantData) return redirect("/login");

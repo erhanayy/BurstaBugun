@@ -74,7 +74,8 @@ export async function getApplicationPool(fundPeriod?: string | null) {
 
     const conditions = [
         eq(applications.tenantId, tenantData.tenantId),
-        eq(applications.status, 'in_pool')
+        eq(applications.status, 'in_pool'),
+        eq(applications.isActive, true)
     ];
 
     if (fundPeriod && fundPeriod !== "none") {
@@ -217,7 +218,8 @@ export async function selectBursiyer(applicationId: string, fundId: string) {
     const existingSelection = await db.query.fundSelections.findFirst({
         where: and(
             eq(fundSelections.applicationId, applicationId),
-            eq(fundSelections.fundId, fundId)
+            eq(fundSelections.fundId, fundId),
+            eq(fundSelections.isActive, true)
         )
     });
 
@@ -230,6 +232,7 @@ export async function selectBursiyer(applicationId: string, fundId: string) {
     });
 
     if (!appObj) throw new Error("Başvuru bulunamadı.");
+    if (!appObj.isActive) throw new Error("Pasif durumdaki bir başvuru fona seçilemez.");
 
     // MAX LIMIT CHECK
     let targetPeriods: string[] = [];

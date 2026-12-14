@@ -13,11 +13,13 @@ export async function addStudentPaymentLog(applicationId: string, fundId: string
     }
 
     const dateToUse = paymentDateStr ? new Date(paymentDateStr) : new Date();
+    const targetMonth = dateToUse.getUTCMonth() + 1;
+    const targetYear = dateToUse.getUTCFullYear();
 
     // Check if there is already a log for this month/year for this student
     const existingLog = await db.query.studentPaymentLogs.findFirst({
-        where: sql`EXTRACT(MONTH FROM ${studentPaymentLogs.paymentDate}) = ${dateToUse.getMonth() + 1} 
-                   AND EXTRACT(YEAR FROM ${studentPaymentLogs.paymentDate}) = ${dateToUse.getFullYear()}
+        where: sql`EXTRACT(MONTH FROM ${studentPaymentLogs.paymentDate}) = ${targetMonth} 
+                   AND EXTRACT(YEAR FROM ${studentPaymentLogs.paymentDate}) = ${targetYear}
                    AND ${studentPaymentLogs.applicationId} = ${applicationId}
                    AND ${studentPaymentLogs.tenantId} = ${tenantData.tenantId}`
     });
@@ -46,6 +48,8 @@ export async function addStudentPaymentLog(applicationId: string, fundId: string
 
     revalidatePath("/dashboard/payments/upcoming");
     revalidatePath("/dashboard/payments/history");
+    revalidatePath("/dashboard/admin/budget");
+    revalidatePath("/dashboard/admin/funds");
     return { success: true };
 }
 
@@ -98,6 +102,8 @@ export async function cancelStudentPaymentLog(logId: string) {
 
     revalidatePath("/dashboard/payments/upcoming");
     revalidatePath("/dashboard/payments/history");
+    revalidatePath("/dashboard/admin/budget");
+    revalidatePath("/dashboard/admin/funds");
     return { success: true };
 }
 

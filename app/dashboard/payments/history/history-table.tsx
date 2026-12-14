@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { tr } from "date-fns/locale";
 import { CheckCircle2, Loader2, XCircle, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
@@ -12,6 +13,7 @@ export default function HistoryTable({
 }: {
     history: any[]
 }) {
+    const router = useRouter();
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [isSaving, setIsSaving] = useState(false);
     const [sortField, setSortField] = useState<string>("date");
@@ -79,6 +81,7 @@ export default function HistoryTable({
             if (res.success) {
                 toast.success(`${res.successCount} adet ödeme başarıyla iptal edildi ve "Bekliyor" ekranına geri gönderildi.${res.failCount > 0 ? ` ${res.failCount} adet hata oluştu.` : ''}`);
                 setSelectedIds([]);
+                router.refresh();
             } else {
                 toast.error("İşlem sırasında bir hata oluştu.");
             }
@@ -173,7 +176,7 @@ export default function HistoryTable({
                                         />
                                     </td>
                                     <td className="px-6 py-4 text-gray-600 dark:text-gray-400">
-                                        {format(new Date(payment.paymentDate || payment.createdAt), "d MMMM yyyy, HH:mm", { locale: tr })}
+                                        {format(new Date(payment.paymentDate || payment.createdAt), "d MMMM yyyy", { locale: tr })}
                                     </td>
                                     <td className="px-6 py-4">
                                         <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-emerald-100 text-emerald-800">

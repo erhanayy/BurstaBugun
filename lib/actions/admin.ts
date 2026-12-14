@@ -143,16 +143,56 @@ export async function getUsersWithMultipleApps(periodFilter?: string) {
 export async function toggleApplicationActiveStatus(appId: string, currentStatus: boolean) {
     const tenantData = await getCurrentTenant();
     if (!tenantData || !tenantData.tenantId) throw new Error("Unauthorized");
+    if (tenantData.userRole !== 'admin' && !tenantData.isSuperAdmin) {
+        throw new Error("Bu işleme yetkiniz yok.");
+    }
 
+    const nextActiveStatus = !currentStatus;
+
+    // 1. Önce başvurunun bu kuruma ait olduğunu doğrula
+    const existingApp = await db.query.applications.findFirst({
+        where: and(
+            eq(applications.id, appId),
+            eq(applications.tenantId, tenantData.tenantId)
+        )
+    });
+
+    if (!existingApp) {
+        throw new Error("Başvuru bulunamadı.");
+    }
+
+    // 2. Başvuruyu pasife/aktife çek (kullanıcı hesabı ve geçmiş ödeme logları korunur)
     await db.update(applications)
-        .set({ isActive: !currentStatus })
+        .set({ isActive: nextActiveStatus })
         .where(and(
             eq(applications.id, appId),
             eq(applications.tenantId, tenantData.tenantId)
         ));
 
+    // 3. Pasife çekilirken bu başvuruya ait aktif fon eşleşmelerini de logical olarak pasifleştir.
+    // Böylece gelecek ayların burs ödeme listesinden düşer ve fon kontenjanı boşa çıkar;
+    // student_payment_logs (geçmiş ödenen burslar) ve taahhüt kayıtları korunur.
+    if (!nextActiveStatus) {
+        await db.update(fundSelections)
+            .set({ isActive: false })
+            .where(and(
+                eq(fundSelections.applicationId, appId),
+                eq(fundSelections.isActive, true)
+            ));
+    }
+
     revalidatePath("/dashboard/admin/applicants");
-    return { success: true };
+    revalidatePath("/dashboard/payments/upcoming");
+    revalidatePath("/dashboard/payments/history");
+    revalidatePath("/dashboard/admin/funds");
+    revalidatePath("/dashboard/admin/ibans");
+    revalidatePath("/dashboard/admin/iban-list");
+    revalidatePath("/dashboard/funds");
+    revalidatePath("/dashboard/pool");
+    revalidatePath("/dashboard/home");
+    revalidatePath("/dashboard");
+
+    return { success: true, isActive: nextActiveStatus };
 }
 
 export async function sendApplicantReminderEmail(appId: string) {

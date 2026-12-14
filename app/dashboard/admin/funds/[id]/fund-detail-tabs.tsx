@@ -179,23 +179,37 @@ export default function FundDetailTabs({
             {/* Table 3: Students */}
             <div className="bg-white dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-sm">
                 <div className="px-6 py-4 border-b border-gray-200 dark:border-zinc-800 bg-gray-50/50 dark:bg-zinc-800/30 flex items-center gap-2 font-semibold text-gray-900 dark:text-white">
-                    <FileText className="w-4 h-4 text-blue-600" /> Eşleşen Öğrenciler ({selections.length})
+                    <FileText className="w-4 h-4 text-blue-600" /> Eşleşen Öğrenciler ({selections.filter(s => s.isActive !== false && s.application?.isActive !== false).length} Aktif{selections.some(s => s.isActive === false || s.application?.isActive === false) ? ` / ${selections.length} Toplam` : ""})
                 </div>
                 <div className="overflow-x-auto">
                     <table className="w-full text-sm text-left">
                         <thead className="text-xs text-gray-500 uppercase bg-gray-50 dark:bg-zinc-800/50">
                             <tr>
                                 <th className="px-6 py-4 font-medium">Bursiyer Adı</th>
+                                <th className="px-6 py-4 font-medium text-center">Durum</th>
                                 <th className="px-6 py-4 font-medium text-center">Sponsoru</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-200 dark:divide-zinc-800">
-                            {selections.map(sel => (
-                                <tr key={sel.id} className="hover:bg-gray-50/50 dark:hover:bg-zinc-800/30">
+                            {selections.map(sel => {
+                                const isSelectionActive = sel.isActive !== false && sel.application?.isActive !== false;
+                                return (
+                                <tr key={sel.id} className={`hover:bg-gray-50/50 dark:hover:bg-zinc-800/30 ${!isSelectionActive ? "opacity-60 bg-gray-50/40 dark:bg-zinc-900/40" : ""}`}>
                                     <td className="px-6 py-4">
                                         <div className="font-semibold text-gray-900 dark:text-white">
                                             {sel.application?.user?.fullName || "İsimsiz Bursiyer"}
                                         </div>
+                                    </td>
+                                    <td className="px-6 py-4 text-center">
+                                        {isSelectionActive ? (
+                                            <span className="bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 px-2.5 py-1 rounded-full text-xs font-semibold">
+                                                Aktif Bursiyer
+                                            </span>
+                                        ) : (
+                                            <span className="bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 px-2.5 py-1 rounded-full text-xs font-semibold">
+                                                Pasif / Burs Durduruldu
+                                            </span>
+                                        )}
                                     </td>
                                     <td className="px-6 py-4 text-center">
                                         <span className="bg-gray-100 text-gray-700 dark:bg-zinc-800 dark:text-gray-300 px-3 py-1.5 rounded-md text-xs font-medium">
@@ -203,10 +217,11 @@ export default function FundDetailTabs({
                                         </span>
                                     </td>
                                 </tr>
-                            ))}
+                                );
+                            })}
                             {selections.length === 0 && (
                                 <tr>
-                                    <td colSpan={2} className="px-6 py-8 text-center text-gray-500">Bu fonla eşleşmiş bir öğrenci bulunamadı.</td>
+                                    <td colSpan={3} className="px-6 py-8 text-center text-gray-500">Bu fonla eşleşmiş bir öğrenci bulunamadı.</td>
                                 </tr>
                             )}
                         </tbody>

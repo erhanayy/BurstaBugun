@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { addMultipleStudentPaymentLogs } from "@/lib/actions/student-payments";
 import { toast } from "sonner";
 import { CheckCircle2, Loader2, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
@@ -10,6 +11,7 @@ export default function UpcomingTable({
 }: {
     upcoming: { id: string, fundTitle: string, fundId: string, studentName: string, amount: number, month: number, year: number, dateString: string, applicationId: string }[]
 }) {
+    const router = useRouter();
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [isSaving, setIsSaving] = useState(false);
     const [sortField, setSortField] = useState<string>("date");
@@ -74,7 +76,8 @@ export default function UpcomingTable({
                     applicationId: u.applicationId,
                     fundId: u.fundId,
                     amount: u.amount,
-                    paymentDateStr: new Date(u.year, u.month - 1, 1).toISOString()
+                    // UTC öğle 12:00 kullanılarak hiçbir saat diliminde (UTC+3 vb.) önceki/sonraki aya kayma oluşmaz
+                    paymentDateStr: new Date(Date.UTC(u.year, u.month - 1, 1, 12, 0, 0)).toISOString()
                 };
             });
 
@@ -82,6 +85,7 @@ export default function UpcomingTable({
             if (res.success) {
                 toast.success(`${res.successCount} adet ödeme başarıyla "Tamamlandı" olarak işaretlendi ve geçmişe aktarıldı.${res.failCount > 0 ? ` ${res.failCount} adet hata oluştu.` : ''}`);
                 setSelectedIds([]);
+                router.refresh();
             } else {
                 toast.error("Ödeme işlenirken bir hata oluştu.");
             }

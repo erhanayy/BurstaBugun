@@ -413,6 +413,36 @@ Bu dosya yeni geliştirilen her özelliğin çalışma mantıklarını, akışla
 - **Admin Ekranı (`app/dashboard/admin/agreements/page.tsx`):**
   - Her sözleşme satırında **`Kuruma Özel`** / **`Genel Şablon`** kapsam rozeti ve açılır **`Metni Önizle`** alanı eklendi.
 
+---
+
+### 27. Bursiyer Başvurusu Pasife Çekme — Fon Eşleşmesi ve Gelecek Ödeme Durdurma (14 Aralık 2026)
+
+- **Gereksinim & İş Mantığı:**
+  - İşe giren veya bursu sonlandırılan öğrencilerin **Bursiyer Takip** (`/dashboard/admin/applicants`) ekranından **"Pasife Çek"** butonuyla pasife alındığında kullanıcı hesaplarının kapanmaması, bugüne kadar yapılmış burs ödemelerinin (`student_payment_logs`) tüm raporlarda korunması, ancak **gelecek ayların burs ödeme listesinden düşmesi** ve **fon kontenjanının boşa çıkması** sağlandı.
+- **Güncellenen Bileşenler:**
+  - `lib/actions/admin.ts` (`toggleApplicationActiveStatus`): Admin/SuperAdmin yetki ve tenant sahiplik doğrulaması eklendi. Başvuru pasife çekilirken (`applications.isActive = false`), aynı başvuruya bağlı aktif fon eşleşmeleri de logical olarak pasifleştirilir (`fund_selections.isActive = false`, kayıt silinmez). Tekrar aktife çekilirken eski fon eşleşmeleri otomatik açılmaz (kota taşması önlenir). İlgili tüm ödeme, fon, havuz ve IBAN yolları revalidate edilir.
+  - `app/dashboard/admin/applicants/applicant-actions.tsx`: Pasife/Aktife çekme işlemi öncesinde etkileri özetleyen açıklayıcı onay penceresi eklendi.
+  - `app/dashboard/payments/upcoming/page.tsx`: Gelecek Ödemeler listesine `selection.application.isActive === true` ve `selection.fund.tenantId === tenantData.tenantId` koruma filtreleri eklendi.
+  - `app/dashboard/admin/ibans/page.tsx` & `lib/actions/sponsor.ts`: IBAN Raporu, Bursiyer Havuzu (`getApplicationPool`) ve fona seçme (`selectBursiyer`) akışlarına `applications.isActive = true` kontrolü eklendi.
+  - `app/dashboard/admin/funds/[id]/fund-detail-tabs.tsx`: Fon Detayı → Eşleşen Öğrenciler tablosunda geçmişte eşleşmiş pasif öğrenciler **`Pasif / Burs Durduruldu`** rozetiyle şeffafça işaretlenir ve aktif/toplam sayaç gösterilir.
+- **Birim Testleri:** `__tests__/applicant-deactivation.test.ts` (4/4 test geçti; tüm Jest birim testleri 57/57 geçti).
+
+---
+
+### 28. Bursiyer Ödemeleri Saat Dilimi (UTC+3 Gece Yarısı) Düzeltmesi (14 Aralık 2026)
+
+- **Kök Neden:**
+  - `app/dashboard/payments/upcoming/upcoming-table.tsx` ödeme tarihini `new Date(u.year, u.month - 1, 1).toISOString()` ile gönderdiği için, Türkiye saat dilimindeki (`UTC+3`) tarayıcılardan gönderilen ayın 1'i gece yarısı tarihleri UTC'ye çevrilirken 3 saat geriye kayarak bir önceki ayın son gününe (`21:00:00`) düşmekteydi.
+  - Bu nedenle UTC çalışan Cloud Run sunucusu Ekim ödemelerini Eylül, Kasım ödemelerini Ekim olarak eşleştiriyor; "Ödemesi Gelenler" ekranında ödenmiş aylar listeden düşmüyordu.
+- **Kod Düzeltmesi:**
+  - `app/dashboard/payments/upcoming/upcoming-table.tsx`: Tarih üretimi `Date.UTC(u.year, u.month - 1, 1, 12, 0, 0)` (UTC öğle 12:00) olarak güncellendi ve işlem sonrası `router.refresh()` eklendi.
+  - `lib/actions/student-payments.ts`: Mükerrer kayıt kontrolünde `getUTCMonth() + 1` ve `getUTCFullYear()` kullanıldı; `/dashboard/admin/budget` ve `/dashboard/admin/funds` önbellekleri de revalidate edildi.
+  - `app/dashboard/payments/upcoming/page.tsx` & `history/page.tsx`: `export const dynamic = "force-dynamic"` eklendi; `history-table.tsx` tarih formatı `"d MMMM yyyy"` olarak sadeleştirildi ve iptal sonrası `router.refresh()` eklendi.
+- **Veritabanı Düzeltmesi:**
+  - FBİAD Vakfı 2026-2027 dönemine ait 57 Ekim (`2026-09-30 21:00:00` → `2026-10-01 12:00:00`) ve 57 Kasım (`2026-10-31 21:00:00` → `2026-11-01 12:00:00`) toplam 114 `student_payment_logs` kaydı tek transaction içinde düzeltildi.
+
+
+
 
 
 
